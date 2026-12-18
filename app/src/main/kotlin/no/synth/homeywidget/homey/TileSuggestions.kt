@@ -163,8 +163,13 @@ fun iconFor(device: HomeyDevice, capabilityId: String): TileIcon = when {
     else -> deviceIcon(device)
 }
 
-fun formatNumber(value: Double): String =
-    if (value == value.toLong().toDouble()) value.toLong().toString() else "%.2f".format(value).trimEnd('0').trimEnd('.')
+/** A short number in the user's locale: "2", "0.05", "21,5". */
+fun formatNumber(value: Double): String {
+    val rounded = round4(value)
+    if (rounded == rounded.toLong().toDouble()) return rounded.toLong().toString()
+    // Locales with a decimal comma give "2,50"; trim zeros and either separator.
+    return "%.2f".format(rounded).trimEnd('0').trimEnd('.', ',').let { if (it == "-0") "0" else it }
+}
 
 /** Short text for a capability value on a tile: "35%", "21.5 °C", "On". */
 fun formatValue(state: CapabilityState): String? {

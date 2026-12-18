@@ -317,4 +317,65 @@ class HomeyRepositoryTest {
         assertNull(repo.snapshot.value.error)
         assertEquals(3, repo.snapshot.value.devices.size)
     }
+
+    private val lampSlider = Tile("s", "Lamp", TileIcon.LIGHT, TileAction.Slider("lamp1", "dim"))
+    private val volumeUp = Tile("v", "Vol", TileIcon.VOLUME_UP, TileAction.SetValue("speaker1", "volume_up", JsonPrimitive(true)))
+
+    private fun HomeyRepository.dim() =
+        snapshot.value.devices.getValue("lamp1").capabilitiesObj.getValue("dim").numberValue
+
+    @Test
+    fun setLevelShowsLevelAndPowerAtOnce() = runTest {
+        val (_, repo) = repository()
+        repo.saveConnection("10.0.0.2", "k")
+        repo.refresh()
+        holdPut = CompletableDeferred()
+        requests.clear()
+        val job = launch { repo.setLevel(lampSlider, 0.0) }
+        runCurrent()
+        assertEquals(0.0, repo.dim()!!, 0.0)
+        assertEquals(false, repo.onoff())
+        holdPut?.complete(Unit)
+        job.join()
+        val put = requests.single { it.method == HttpMethod.Put }
+        assertTrue(put.url.encodedPath.endsWith("/capability/dim"))
+        assertEquals(false, repo.onoff())
+    }
+
+    @Test
+    fun setLevelWithoutCachedRangeReadsTheDeviceFirst() = runTest {
+        val (_, repo) = repository()
+        repo.saveConnection("10.0.0.2", "k")
+        requests.clear()
+        repo.setLevel(lampSlider, 0.5)
+        assertEquals(listOf(HttpMethod.Get, HttpMethod.Put), requests.filter { "/device/lamp1" in it.url.encodedPath }.map { it.method })
+    }
+
+    @Test
+    fun pressOnlyButtonIsBusyUntilHomeyAnswers() = runTest {
+        val (_, repo) = repository()
+        repo.saveConnection("10.0.0.2", "k")
+        repo.refresh()
+        holdPut = CompletableDeferred()
+        val job = launch { repo.run(volumeUp) }
+        runCurrent()
+        assertEquals(setOf("v"), repo.snapshot.value.busyTiles)
+        holdPut?.complete(Unit)
+        job.join()
+        assertTrue(repo.snapshot.value.busyTiles.isEmpty())
+    }
+
+    @Test
+    fun cancelledTapIsNotLeftBusy() = runTest {
+        val (_, repo) = repository()
+        repo.saveConnection("10.0.0.2", "k")
+        repo.refresh()
+        holdPut = CompletableDeferred()
+        val job = launch { repo.run(volumeUp) }
+        runCurrent()
+        job.cancel()
+        runCurrent()
+        assertTrue(repo.snapshot.value.busyTiles.isEmpty())
+        assertTrue(repo.snapshot.value.failedTiles.isEmpty())
+    }
 }

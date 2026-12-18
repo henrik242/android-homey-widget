@@ -5,6 +5,7 @@ import no.synth.homeywidget.model.Tile
 import no.synth.homeywidget.model.TileAction
 import no.synth.homeywidget.model.TileIcon
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LayoutRowsTest {
@@ -53,5 +54,36 @@ class LayoutRowsTest {
     fun fillMatchesTheSegmentThatSetTheLevel() {
         (1..10).forEach { i -> assertEquals(i, filledSegments(segmentLevel(i, 10), 10)) }
         assertEquals(0, filledSegments(null, 10))
+    }
+
+    @Test
+    fun emptyPanelHasNoRows() {
+        assertEquals(emptyList<List<Tile>>(), layoutRows(emptyList(), 4))
+    }
+
+    @Test
+    fun oneColumnPutsEveryTileOnItsOwnRow() {
+        val rows = layoutRows(listOf(button("a"), slider("s").copy(span = 3), button("b")), 1)
+        assertEquals(listOf(listOf("a"), listOf("s"), listOf("b")), rows.map { r -> r.map { it.id } })
+        assertEquals(1, tileSpan(slider("s").copy(span = 3), 1))
+    }
+
+    @Test
+    fun spanIsClampedToTheRow() {
+        assertEquals(4, tileSpan(slider("s").copy(span = 9), 4))
+        assertEquals(1, tileSpan(slider("s").copy(span = 0), 4))
+        assertEquals(1, tileSpan(button("b").copy(span = 3), 4))
+    }
+
+    @Test
+    fun rowIdDependsOnEveryTile() {
+        val a = listOf(button("a"), button("b"))
+        assertEquals(rowId(a), rowId(listOf(button("a"), button("b"))))
+        assertTrue(rowId(a) != rowId(listOf(button("a"), button("c"))))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun oneSegmentIsRejected() {
+        segmentLevel(1, 1)
     }
 }

@@ -1,5 +1,7 @@
 package no.synth.homeywidget.homey
 
+import java.text.DecimalFormatSymbols
+import java.util.Locale
 import kotlinx.serialization.json.JsonPrimitive
 import no.synth.homeywidget.model.TileAction
 import no.synth.homeywidget.model.TileIcon
@@ -129,5 +131,73 @@ class TileSuggestionsTest {
             ),
         )
         assertTrue(suggestActions(device, "button.reset_meter").isEmpty())
+    }
+
+    private val sep = DecimalFormatSymbols.getInstance().decimalSeparator
+
+    @Test
+    fun formatNumberTrimsInAnyLocale() {
+        for (locale in listOf(Locale.US, Locale.forLanguageTag("nb-NO"))) {
+            val before = Locale.getDefault()
+            Locale.setDefault(locale)
+            try {
+                assertEquals("2", formatNumber(1.999999))
+                assertEquals("2", formatNumber(2.0))
+                assertEquals("0", formatNumber(-0.000001))
+                val s = DecimalFormatSymbols.getInstance().decimalSeparator
+                assertEquals("0${s}05", formatNumber(0.05))
+                assertEquals("2${s}5", formatNumber(2.5))
+            } finally {
+                Locale.setDefault(before)
+            }
+        }
+    }
+
+    @Test
+    fun formatValueShowsPercentForUnitRange() {
+        assertEquals("35%", formatValue(CapabilityState(min = 0.0, max = 1.0, value = JsonPrimitive(0.35))))
+        assertEquals("21${sep}5 °C", formatValue(CapabilityState(min = 5.0, max = 30.0, units = "°C", value = JsonPrimitive(21.5))))
+        assertEquals("3", formatValue(CapabilityState(value = JsonPrimitive(3.0))))
+    }
+
+    @Test
+    fun formatValueUsesEnumTitlesAndSkipsBooleans() {
+        val state = CapabilityState(type = "enum", values = listOf(EnumValue("heat", "Heating")), value = JsonPrimitive("heat"))
+        assertEquals("Heating", formatValue(state))
+        assertEquals("cool", formatValue(state.copy(value = JsonPrimitive("cool"))))
+        assertEquals(null, formatValue(CapabilityState(value = JsonPrimitive(true))))
+        assertEquals(null, formatValue(CapabilityState()))
+    }
+
+    @Test
+    fun readOnlyCapabilitiesGetNoActions() {
+        val device = HomeyDevice("d", "Sensor", capabilitiesObj = mapOf("measure_temperature" to CapabilityState(type = "number", setable = false)))
+        assertTrue(suggestActions(device, "measure_temperature").isEmpty())
+        assertTrue(suggestActions(device, "missing").isEmpty())
+        assertTrue(suggestRockers(device).isEmpty())
+    }
+
+    @Test
+    fun numberWithoutRangeHasStepsButNoSlider() {
+        val device = HomeyDevice("d", "Thing", capabilitiesObj = mapOf("level" to CapabilityState(type = "number")))
+        val kinds = suggestActions(device, "level").map { it.kind }
+        assertEquals(listOf(OptionKind.STEP_UP, OptionKind.STEP_DOWN), kinds)
+    }
+
+    @Test
+    fun defaultStepFollowsTheGrid() {
+        assertEquals(0.05, defaultStep("volume_set", CapabilityState(min = 0.0, max = 1.0)), 1e-9)
+        assertEquals(0.5, defaultStep("target_temperature", CapabilityState(min = 5.0, max = 35.0)), 0.0)
+        assertEquals(1.0, defaultStep("target_temperature", CapabilityState(min = 5.0, max = 35.0, step = 1.0)), 0.0)
+        // 100 / 20 = 5 is 2.5 steps of 2; rounding to even gives 2 steps.
+        assertEquals(4.0, defaultStep("level", CapabilityState(min = 0.0, max = 100.0, step = 2.0)), 0.0)
+        assertEquals(1.0, defaultStep("level", CapabilityState(min = 3.0, max = 3.0)), 0.0)
+    }
+
+    @Test
+    fun labelsUseTheGivenWords() {
+        val words = LabelWords(on = "på", off = "av")
+        val labels = suggestActions(devices.getValue("lamp1"), "onoff", words).map { it.label }
+        assertTrue(labels.any { it.endsWith(" på") } && labels.any { it.endsWith(" av") })
     }
 }
