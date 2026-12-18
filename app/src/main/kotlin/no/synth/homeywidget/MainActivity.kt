@@ -1,5 +1,7 @@
 package no.synth.homeywidget
 
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -19,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import no.synth.homeywidget.data.LOCAL_NETWORK_PERMISSION
@@ -40,20 +43,38 @@ sealed interface Screen {
 }
 
 class MainActivity : ComponentActivity() {
+    /** A panel to open, from the widget's edit button. */
+    private val openPanel = MutableStateFlow<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) openPanel.value = intent?.getStringExtra(EXTRA_PANEL_ID)
         enableEdgeToEdge()
         setContent {
             AppTheme {
                 val vm = viewModel { AppViewModel(app) }
-                App(vm)
+                App(vm, openPanel)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openPanel.value = intent.getStringExtra(EXTRA_PANEL_ID)
+    }
+
+    companion object {
+        private const val EXTRA_PANEL_ID = "panelId"
+
+        fun editPanelIntent(context: Context, panelId: String): Intent =
+            Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_PANEL_ID, panelId)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 }
 
 @Composable
-private fun App(vm: AppViewModel) {
+private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
     val config = vm.config.collectAsStateWithLifecycle().value ?: return
     var stackJson by rememberSaveable { mutableStateOf(Json.encodeToString(listOf<Screen>(Screen.Panels))) }
     val stack = Json.decodeFromString<List<Screen>>(stackJson)
@@ -61,6 +82,13 @@ private fun App(vm: AppViewModel) {
     fun back() { stackJson = Json.encodeToString(stack.dropLast(1)) }
 
     BackHandler(enabled = stack.size > 1) { back() }
+
+    val panelToOpen by openPanel.collectAsStateWithLifecycle()
+    LaunchedEffect(panelToOpen) {
+        val id = panelToOpen ?: return@LaunchedEffect
+        openPanel.value = null
+        if (config.panel(id) != null) stackJson = Json.encodeToString(listOf(Screen.Panels, Screen.PanelDetail(id)))
+    }
 
     val context = LocalContext.current
     var hasLocalNetwork by remember { mutableStateOf(context.hasLocalNetworkAccess()) }

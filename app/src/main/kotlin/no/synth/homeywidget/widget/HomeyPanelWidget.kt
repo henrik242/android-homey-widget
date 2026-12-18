@@ -120,9 +120,9 @@ private fun WidgetContent(context: Context, widgetId: Int, config: AppConfig, sn
             )
             panel.tiles.isEmpty() -> Message(
                 "${panel.name} has no buttons yet. Tap to add some.",
-                GlanceModifier.clickable(actionStartActivity<MainActivity>()),
+                GlanceModifier.clickable(actionStartActivity(MainActivity.editPanelIntent(context, panel.id))),
             )
-            else -> PanelGrid(panel, snapshot)
+            else -> PanelGrid(context, panel, snapshot)
         }
     }
 }
@@ -173,7 +173,7 @@ internal fun filledSegments(level: Double?, count: Int): Int =
     if (level == null) 0 else kotlin.math.round(level * (count - 1)).toInt() + 1
 
 @Composable
-private fun PanelGrid(panel: Panel, snapshot: HomeySnapshot) {
+private fun PanelGrid(context: Context, panel: Panel, snapshot: HomeySnapshot) {
     val size = LocalSize.current
     val showHeader = size.height >= 140.dp
     val columns = ((size.width - 12.dp) / TileWidth).toInt().coerceAtLeast(1)
@@ -191,6 +191,15 @@ private fun PanelGrid(panel: Panel, snapshot: HomeySnapshot) {
                     style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium),
                     maxLines = 1,
                 )
+                Image(
+                    provider = ImageProvider(R.drawable.ic_edit),
+                    contentDescription = "Edit panel",
+                    colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
+                    modifier = GlanceModifier.size(20.dp).clickable(
+                        actionStartActivity(MainActivity.editPanelIntent(context, panel.id))
+                    ),
+                )
+                Spacer(GlanceModifier.width(14.dp))
                 Image(
                     provider = ImageProvider(R.drawable.ic_refresh),
                     contentDescription = "Refresh",
