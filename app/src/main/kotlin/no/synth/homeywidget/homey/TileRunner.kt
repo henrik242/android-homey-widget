@@ -1,8 +1,12 @@
 package no.synth.homeywidget.homey
 
 import kotlin.math.roundToLong
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonPrimitive
 import no.synth.homeywidget.model.TileAction
+
+/** Pause between repeated presses, so an IR receiver sees separate commands. */
+const val REPEAT_GAP_MS = 250L
 
 /** A capability value a tile set, for updating the cached state without a refetch. */
 data class CapabilityChange(val deviceId: String, val capabilityId: String, val value: JsonPrimitive)
@@ -13,7 +17,13 @@ suspend fun HomeyClient.run(action: TileAction): List<CapabilityChange> = when (
         triggerFlow(action.flowId, action.advanced)
         emptyList()
     }
-    is TileAction.SetValue -> set(action.deviceId, action.capabilityId, action.value)
+    is TileAction.SetValue -> {
+        repeat(action.repeat.coerceIn(1, TileAction.MAX_REPEAT)) { i ->
+            if (i > 0) delay(REPEAT_GAP_MS)
+            setCapability(action.deviceId, action.capabilityId, action.value)
+        }
+        listOf(CapabilityChange(action.deviceId, action.capabilityId, action.value))
+    }
     is TileAction.Toggle -> toggle(device(action.deviceId), action.capabilityId)
     is TileAction.Step -> {
         val state = device(action.deviceId).capabilitiesObj[action.capabilityId]

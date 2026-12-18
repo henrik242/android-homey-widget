@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,6 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -31,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -80,6 +83,7 @@ fun TileEditorScreen(
     } else {
         TileDetails(
             tile = current,
+            isButton = isButton(current.action, devices),
             onChange = { draft = it },
             onChangeAction = { picking = true },
             onSave = { onSave(current) },
@@ -180,10 +184,33 @@ private fun CapabilityList(device: HomeyDevice, onPicked: (ActionOption) -> Unit
     }
 }
 
+/** A press-only capability (`volume_up` on an IR device), the only kind where repeating makes sense. */
+private fun isButton(action: TileAction, devices: Loadable<List<HomeyDevice>>): Boolean {
+    if (action !is TileAction.SetValue) return false
+    val list = (devices as? Loadable.Loaded)?.value ?: return action.repeat > 1
+    val state = list.firstOrNull { it.id == action.deviceId }?.capabilitiesObj?.get(action.capabilityId)
+    return state?.type == "boolean" && !state.getable
+}
+
+@Composable
+private fun RepeatStepper(repeat: Int, onChange: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Presses per tap", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        IconButton(onClick = { onChange(repeat - 1) }, enabled = repeat > 1) {
+            Icon(painterResource(R.drawable.ic_minus), contentDescription = "Fewer")
+        }
+        Text("$repeat", style = MaterialTheme.typography.titleMedium)
+        IconButton(onClick = { onChange(repeat + 1) }, enabled = repeat < TileAction.MAX_REPEAT) {
+            Icon(painterResource(R.drawable.ic_plus), contentDescription = "More")
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TileDetails(
     tile: Tile,
+    isButton: Boolean,
     onChange: (Tile) -> Unit,
     onChangeAction: () -> Unit,
     onSave: () -> Unit,
@@ -211,6 +238,10 @@ private fun TileDetails(
             )
             Text("Action: ${describe(tile.action)}", style = MaterialTheme.typography.bodyMedium)
             OutlinedButton(onClick = onChangeAction) { Text("Change action") }
+            val action = tile.action
+            if (isButton && action is TileAction.SetValue) {
+                RepeatStepper(action.repeat) { onChange(tile.copy(action = action.copy(repeat = it))) }
+            }
             Text("Icon", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TileIcon.entries.forEach { icon ->

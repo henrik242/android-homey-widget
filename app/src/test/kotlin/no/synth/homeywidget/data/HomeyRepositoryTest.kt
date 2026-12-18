@@ -69,6 +69,14 @@ class HomeyRepositoryTest {
     }
 
     @Test
+    fun oldConfigWithoutRepeatReadsAsOne() {
+        val old = """{"panels":[{"id":"p","name":"x","tiles":[{"id":"t","label":"Vol","icon":"VOLUME_UP",""" +
+            """"action":{"type":"set","deviceId":"d","capabilityId":"volume_up","value":true}}]}]}"""
+        val action = configJson.decodeFromString(AppConfig.serializer(), old).panels.single().tiles.single().action
+        assertEquals(1, (action as TileAction.SetValue).repeat)
+    }
+
+    @Test
     fun savesEncryptedKeyAndRefreshes() = runTest {
         val (store, repo) = repository()
         repo.saveConnection("10.0.0.2", "k")

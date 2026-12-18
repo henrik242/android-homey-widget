@@ -43,10 +43,22 @@ sealed interface TileAction {
     @SerialName("toggle")
     data class Toggle(val deviceId: String, val capabilityId: String) : TileAction
 
-    /** Sets a fixed value. A button capability (`volume_up`) is set to `true`. */
+    /**
+     * Sets a fixed value. A button capability (`volume_up`) is set to `true`, [repeat] times for
+     * IR devices that cannot set a level directly.
+     */
     @Serializable
     @SerialName("set")
-    data class SetValue(val deviceId: String, val capabilityId: String, val value: JsonPrimitive) : TileAction
+    data class SetValue(
+        val deviceId: String,
+        val capabilityId: String,
+        val value: JsonPrimitive,
+        val repeat: Int = 1,
+    ) : TileAction
+
+    companion object {
+        const val MAX_REPEAT = 10
+    }
 
     /** Adds [delta] to a number capability such as `volume_set`, clamped to its range. */
     @Serializable

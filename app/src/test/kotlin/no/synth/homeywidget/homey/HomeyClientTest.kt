@@ -75,6 +75,13 @@ class HomeyClientTest {
     }
 
     @Test
+    fun pressRepeats() = runTest {
+        client().run(TileAction.SetValue("speaker1", "volume_up", JsonPrimitive(true), repeat = 3))
+        assertEquals(3, requests.size)
+        assertTrue(requests.all { it.first.url.encodedPath == "/api/manager/devices/device/speaker1/capability/volume_up" })
+    }
+
+    @Test
     fun stepReadsAndClamps() = runTest {
         val set = client().run(TileAction.Step("speaker1", "volume_set", 0.05))
         assertEquals(JsonPrimitive(0.35), set.single().value)
