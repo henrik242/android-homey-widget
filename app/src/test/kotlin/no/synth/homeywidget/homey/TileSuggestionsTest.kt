@@ -1,0 +1,79 @@
+package no.synth.homeywidget.homey
+
+import kotlinx.serialization.json.JsonPrimitive
+import no.synth.homeywidget.model.TileAction
+import no.synth.homeywidget.model.TileIcon
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TileSuggestionsTest {
+    private val devices: Map<String, HomeyDevice> =
+        HomeyClient.json.decodeFromString(DEVICES_JSON)
+
+    @Test
+    fun booleanGetableOffersToggleFirst() {
+        val options = suggestActions(devices.getValue("lock1"), "locked")
+        assertEquals(TileAction.Toggle("lock1", "locked"), options.first().action)
+        assertEquals(TileIcon.LOCK, options.first().icon)
+    }
+
+    @Test
+    fun buttonCapabilityIsPress() {
+        val options = suggestActions(devices.getValue("speaker1"), "volume_up")
+        assertEquals(listOf(TileAction.SetValue("speaker1", "volume_up", JsonPrimitive(true))), options.map { it.action })
+        assertEquals(TileIcon.VOLUME_UP, options.single().icon)
+    }
+
+    @Test
+    fun volumeStepsByFivePercent() {
+        val options = suggestActions(devices.getValue("speaker1"), "volume_set")
+        assertEquals(listOf(0.05, -0.05), options.mapNotNull { (it.action as? TileAction.Step)?.delta })
+    }
+
+    @Test
+    fun dimOffersSliderFirst() {
+        val first = suggestActions(devices.getValue("lamp1"), "dim").first()
+        assertEquals(TileAction.Slider("lamp1", "dim"), first.action)
+        assertEquals(TileIcon.LIGHT, first.icon)
+    }
+
+    @Test
+    fun offButtonsGetOffIcons() {
+        val lamp = suggestActions(devices.getValue("lamp1"), "onoff").single { it.description.startsWith("Turn off") }
+        assertEquals(TileIcon.LIGHT_OFF, lamp.icon)
+        val lock = suggestActions(devices.getValue("lock1"), "locked").single { it.description.startsWith("Turn off") }
+        assertEquals(TileIcon.UNLOCK, lock.icon)
+    }
+
+    @Test
+    fun levelsMapToRange() {
+        val range = CapabilityState(min = 10.0, max = 30.0, value = JsonPrimitive(15))
+        assertEquals(20.0, levelValue(range, 0.5), 0.0)
+        assertEquals(0.25, levelFraction(range) ?: -1.0, 0.0)
+        assertEquals(1.0, levelValue(null, 1.5), 0.0)
+    }
+
+    @Test
+    fun readOnlyCapabilityOffersNothing() {
+        assertTrue(suggestActions(devices.getValue("lock1"), "measure_battery").isEmpty())
+    }
+
+    @Test
+    fun stepClampsAndRounds() {
+        val volume = devices.getValue("speaker1").capabilitiesObj.getValue("volume_set")
+        assertEquals(1.0, stepValue(volume.copy(value = JsonPrimitive(0.98)), 0.05), 0.0)
+        assertEquals(0.0, stepValue(volume.copy(value = JsonPrimitive(0.02)), -0.05), 0.0)
+        assertEquals(0.3, stepValue(volume.copy(value = JsonPrimitive(0.25)), 0.05), 0.0)
+    }
+
+    @Test
+    fun formatsValues() {
+        val dim = devices.getValue("lamp1").capabilitiesObj.getValue("dim")
+        assertEquals("40%", formatValue(dim))
+        val battery = devices.getValue("lock1").capabilitiesObj.getValue("measure_battery")
+        assertEquals("80 %", formatValue(battery))
+        val volume = devices.getValue("speaker1").capabilitiesObj.getValue("volume_set")
+        assertEquals("30%", formatValue(volume))
+    }
+}

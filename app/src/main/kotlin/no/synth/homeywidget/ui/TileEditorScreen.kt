@@ -1,0 +1,231 @@
+package no.synth.homeywidget.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledIconToggleButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import java.util.UUID
+import no.synth.homeywidget.R
+import no.synth.homeywidget.homey.ActionOption
+import no.synth.homeywidget.homey.FlowRef
+import no.synth.homeywidget.homey.HomeyDevice
+import no.synth.homeywidget.homey.suggestActions
+import no.synth.homeywidget.model.Tile
+import no.synth.homeywidget.model.TileAction
+import no.synth.homeywidget.model.TileIcon
+import no.synth.homeywidget.model.drawable
+
+/** Picks an action (device capability or flow), then the label and icon. */
+@Composable
+fun TileEditorScreen(
+    existing: Tile?,
+    devices: Loadable<List<HomeyDevice>>,
+    flows: Loadable<List<FlowRef>>,
+    onLoad: () -> Unit,
+    onSave: (Tile) -> Unit,
+    onDelete: (() -> Unit)?,
+    onBack: () -> Unit,
+) {
+    var draft by remember { mutableStateOf(existing) }
+    var picking by rememberSaveable { mutableStateOf(existing == null) }
+    LaunchedEffect(Unit) { onLoad() }
+
+    val current = draft
+    if (picking || current == null) {
+        ActionPicker(
+            devices = devices,
+            flows = flows,
+            onRetry = onLoad,
+            onBack = if (current == null) onBack else ({ picking = false }),
+            onPicked = { option ->
+                draft = Tile(
+                    id = current?.id ?: UUID.randomUUID().toString(),
+                    label = option.label,
+                    icon = option.icon,
+                    action = option.action,
+                )
+                picking = false
+            },
+        )
+    } else {
+        TileDetails(
+            tile = current,
+            onChange = { draft = it },
+            onChangeAction = { picking = true },
+            onSave = { onSave(current) },
+            onDelete = onDelete,
+            onBack = onBack,
+        )
+    }
+}
+
+@Composable
+private fun ActionPicker(
+    devices: Loadable<List<HomeyDevice>>,
+    flows: Loadable<List<FlowRef>>,
+    onRetry: () -> Unit,
+    onBack: () -> Unit,
+    onPicked: (ActionOption) -> Unit,
+) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var deviceId by rememberSaveable { mutableStateOf<String?>(null) }
+    val openDevice = (devices as? Loadable.Loaded)?.value?.firstOrNull { it.id == deviceId }
+
+    Scaffold(
+        topBar = {
+            AppBar(openDevice?.name ?: "Choose what the button does", onBack = {
+                if (openDevice != null) deviceId = null else onBack()
+            })
+        },
+    ) { padding ->
+        Column(Modifier.padding(padding)) {
+            if (openDevice != null) {
+                CapabilityList(openDevice, onPicked)
+                return@Column
+            }
+            PrimaryTabRow(selectedTabIndex = tab) {
+                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Devices") })
+                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Flows") })
+            }
+            if (tab == 0) {
+                LoadableContent(devices, onRetry) { list ->
+                    LazyColumn {
+                        items(list, key = { it.id }) { device ->
+                            ListItem(
+                                modifier = Modifier.clickable { deviceId = device.id },
+                                headlineContent = { Text(device.name) },
+                                supportingContent = { device.zoneName?.let { Text(it) } },
+                            )
+                        }
+                    }
+                }
+            } else {
+                LoadableContent(flows, onRetry) { list ->
+                    LazyColumn {
+                        items(list, key = { it.id }) { flow ->
+                            ListItem(
+                                modifier = Modifier.clickable {
+                                    onPicked(ActionOption("Start", TileAction.Flow(flow.id, flow.advanced), TileIcon.FLOW, flow.name))
+                                },
+                                leadingContent = { Icon(painterResource(R.drawable.ic_flow), null) },
+                                headlineContent = { Text(flow.name) },
+                                supportingContent = { if (flow.advanced) Text("Advanced flow") },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CapabilityList(device: HomeyDevice, onPicked: (ActionOption) -> Unit) {
+    val groups = device.capabilities.ifEmpty { device.capabilitiesObj.keys.toList() }
+        .mapNotNull { id -> suggestActions(device, id).takeIf { it.isNotEmpty() }?.let { id to it } }
+    if (groups.isEmpty()) {
+        Text("This device has nothing a button can control.", Modifier.padding(16.dp))
+        return
+    }
+    LazyColumn {
+        groups.forEach { (capabilityId, options) ->
+            item(key = capabilityId) {
+                val title = device.capabilitiesObj[capabilityId]?.title ?: capabilityId
+                Text(
+                    "$title ($capabilityId)",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+                )
+            }
+            items(options, key = { "$capabilityId/${it.description}" }) { option ->
+                ListItem(
+                    modifier = Modifier.clickable { onPicked(option) },
+                    leadingContent = { Icon(painterResource(option.icon.drawable()), null) },
+                    headlineContent = { Text(option.description) },
+                )
+            }
+            item(key = "$capabilityId/divider") { HorizontalDivider() }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TileDetails(
+    tile: Tile,
+    onChange: (Tile) -> Unit,
+    onChangeAction: () -> Unit,
+    onSave: () -> Unit,
+    onDelete: (() -> Unit)?,
+    onBack: () -> Unit,
+) {
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    Scaffold(
+        topBar = {
+            AppBar("Button", onBack) {
+                onDelete?.let { IconAction(R.drawable.ic_delete, "Delete button") { deleting = true } }
+            }
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier.padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            OutlinedTextField(
+                value = tile.label,
+                onValueChange = { onChange(tile.copy(label = it)) },
+                label = { Text("Label") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text("Action: ${describe(tile.action)}", style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = onChangeAction) { Text("Change action") }
+            Text("Icon", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TileIcon.entries.forEach { icon ->
+                    FilledIconToggleButton(checked = tile.icon == icon, onCheckedChange = { onChange(tile.copy(icon = icon)) }) {
+                        Icon(painterResource(icon.drawable()), contentDescription = icon.name)
+                    }
+                }
+            }
+            Button(onClick = onSave, enabled = tile.label.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Save") }
+        }
+    }
+    if (deleting && onDelete != null) {
+        ConfirmDialog("Delete ${tile.label}?", { deleting = false }) {
+            deleting = false
+            onDelete()
+        }
+    }
+}

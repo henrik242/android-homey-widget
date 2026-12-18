@@ -1,0 +1,78 @@
+package no.synth.homeywidget.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonPrimitive
+
+/** Everything the app stores. The API key is kept encrypted, see `SecretCipher`. */
+@Serializable
+data class AppConfig(
+    val connection: HomeyConnection? = null,
+    val panels: List<Panel> = emptyList(),
+    /** App widget id to panel id. */
+    val widgetPanels: Map<Int, String> = emptyMap(),
+) {
+    fun panel(id: String?): Panel? = panels.firstOrNull { it.id == id }
+}
+
+@Serializable
+data class HomeyConnection(
+    val baseUrl: String,
+    val encryptedApiKey: String,
+)
+
+@Serializable
+data class Panel(
+    val id: String,
+    val name: String,
+    val tiles: List<Tile> = emptyList(),
+)
+
+@Serializable
+data class Tile(
+    val id: String,
+    val label: String,
+    val icon: TileIcon,
+    val action: TileAction,
+)
+
+@Serializable
+sealed interface TileAction {
+    /** Flips a boolean capability such as `onoff` or `locked`. */
+    @Serializable
+    @SerialName("toggle")
+    data class Toggle(val deviceId: String, val capabilityId: String) : TileAction
+
+    /** Sets a fixed value. A button capability (`volume_up`) is set to `true`. */
+    @Serializable
+    @SerialName("set")
+    data class SetValue(val deviceId: String, val capabilityId: String, val value: JsonPrimitive) : TileAction
+
+    /** Adds [delta] to a number capability such as `volume_set`, clamped to its range. */
+    @Serializable
+    @SerialName("step")
+    data class Step(val deviceId: String, val capabilityId: String, val delta: Double) : TileAction
+
+    /** A row of level segments for a number capability with a range (`dim`, `volume_set`). Its icon toggles power. */
+    @Serializable
+    @SerialName("slider")
+    data class Slider(val deviceId: String, val capabilityId: String) : TileAction
+
+    @Serializable
+    @SerialName("flow")
+    data class Flow(val flowId: String, val advanced: Boolean) : TileAction
+}
+
+val TileAction.deviceCapability: Pair<String, String>?
+    get() = when (this) {
+        is TileAction.Toggle -> deviceId to capabilityId
+        is TileAction.SetValue -> deviceId to capabilityId
+        is TileAction.Step -> deviceId to capabilityId
+        is TileAction.Slider -> deviceId to capabilityId
+        is TileAction.Flow -> null
+    }
+
+@Serializable
+enum class TileIcon {
+    POWER, LIGHT, LIGHT_OFF, LOCK, UNLOCK, TV, SPEAKER, VOLUME_UP, VOLUME_DOWN, VOLUME_OFF, PLAY, PAUSE, PLUS, MINUS, HOME, FLOW,
+}

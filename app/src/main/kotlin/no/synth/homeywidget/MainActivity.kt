@@ -1,0 +1,136 @@
+package no.synth.homeywidget
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import no.synth.homeywidget.data.LOCAL_NETWORK_PERMISSION
+import no.synth.homeywidget.data.hasLocalNetworkAccess
+import no.synth.homeywidget.ui.AppTheme
+import no.synth.homeywidget.ui.ConnectionTest
+import no.synth.homeywidget.ui.AppViewModel
+import no.synth.homeywidget.ui.ConnectionScreen
+import no.synth.homeywidget.ui.PanelScreen
+import no.synth.homeywidget.ui.PanelsScreen
+import no.synth.homeywidget.ui.TileEditorScreen
+
+@Serializable
+sealed interface Screen {
+    @Serializable data object Panels : Screen
+    @Serializable data object Connection : Screen
+    @Serializable data class PanelDetail(val panelId: String) : Screen
+    @Serializable data class TileEditor(val panelId: String, val tileId: String?) : Screen
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            AppTheme {
+                val vm = viewModel { AppViewModel(app) }
+                App(vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun App(vm: AppViewModel) {
+    val config = vm.config.collectAsStateWithLifecycle().value ?: return
+    var stackJson by rememberSaveable { mutableStateOf(Json.encodeToString(listOf<Screen>(Screen.Panels))) }
+    val stack = Json.decodeFromString<List<Screen>>(stackJson)
+    fun go(to: Screen) { stackJson = Json.encodeToString(stack + to) }
+    fun back() { stackJson = Json.encodeToString(stack.dropLast(1)) }
+
+    BackHandler(enabled = stack.size > 1) { back() }
+
+    val context = LocalContext.current
+    var hasLocalNetwork by remember { mutableStateOf(context.hasLocalNetworkAccess()) }
+    LifecycleResumeEffect(Unit) {
+        hasLocalNetwork = context.hasLocalNetworkAccess()
+        onPauseOrDispose {}
+    }
+    var afterGrant by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasLocalNetwork = granted
+        if (granted) {
+            afterGrant?.invoke()
+        } else {
+            vm.connectionTest.value = ConnectionTest.Failed("The app needs local network access to reach the Homey.")
+        }
+        afterGrant = null
+    }
+    fun withLocalNetwork(block: () -> Unit) {
+        if (context.hasLocalNetworkAccess()) {
+            block()
+        } else {
+            afterGrant = block
+            permissionLauncher.launch(LOCAL_NETWORK_PERMISSION)
+        }
+    }
+
+    val test by vm.connectionTest.collectAsStateWithLifecycle()
+    if (config.connection == null) {
+        ConnectionScreen(null, test, onConnect = { url, key -> withLocalNetwork { vm.connect(url, key) {} } }, onBack = null)
+        return
+    }
+
+    when (val screen = stack.last()) {
+        Screen.Panels -> PanelsScreen(
+            config = config,
+            onOpenPanel = { go(Screen.PanelDetail(it)) },
+            onAddPanel = { name -> vm.addPanel(name) { go(Screen.PanelDetail(it)) } },
+            onEditConnection = { go(Screen.Connection) },
+            onAllowLocalNetwork = if (hasLocalNetwork) null else ({ withLocalNetwork {} }),
+        )
+        Screen.Connection -> ConnectionScreen(
+            currentUrl = config.connection.baseUrl,
+            test = test,
+            onConnect = { url, key -> withLocalNetwork { vm.connect(url, key) { back() } } },
+            onBack = { back() },
+        )
+        is Screen.PanelDetail -> {
+            val panel = config.panel(screen.panelId) ?: return back()
+            PanelScreen(
+                panel = panel,
+                onBack = { back() },
+                onRename = { vm.renamePanel(panel.id, it) },
+                onDelete = { vm.deletePanel(panel.id); back() },
+                onAddTile = { go(Screen.TileEditor(panel.id, null)) },
+                onEditTile = { go(Screen.TileEditor(panel.id, it)) },
+                onMoveTile = { id, by -> vm.moveTile(panel.id, id, by) },
+            )
+        }
+        is Screen.TileEditor -> {
+            val panel = config.panel(screen.panelId) ?: return back()
+            val tile = panel.tiles.firstOrNull { it.id == screen.tileId }
+            val devices by vm.devices.collectAsStateWithLifecycle()
+            val flows by vm.flows.collectAsStateWithLifecycle()
+            TileEditorScreen(
+                existing = tile,
+                devices = devices,
+                flows = flows,
+                onLoad = vm::loadHomeyData,
+                onSave = { vm.saveTile(panel.id, it); back() },
+                onDelete = tile?.let { t -> { vm.deleteTile(panel.id, t.id); back() } },
+                onBack = { back() },
+            )
+        }
+    }
+}
