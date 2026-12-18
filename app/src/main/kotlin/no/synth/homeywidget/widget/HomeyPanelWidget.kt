@@ -125,26 +125,24 @@ enum class RockerSide { DOWN, UP }
 
 private fun TileAction.Rocker.half(side: RockerSide) = if (side == RockerSide.DOWN) down else up
 
-/** Padding inside the widget frame, on each side. */
-private val WidgetPadding = 6.dp
 private val TileWidth = 72.dp
+/** Space between tiles and rows. There is none at the outer edge, so tiles use the full width. */
+private val TileGap = 6.dp
 
+/** The widget has no background of its own: the tiles sit on the wallpaper. */
 @Composable
 private fun WidgetFrame(content: @Composable () -> Unit) {
-    Box(
-        modifier = GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground)
-            .cornerRadius(20.dp).padding(WidgetPadding),
-        contentAlignment = Alignment.Center,
-    ) { content() }
+    Box(modifier = GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
 }
 
 @Composable
 private fun WidgetContent(widgetId: Int, config: AppConfig, snapshot: HomeySnapshot) {
     val context = LocalContext.current
     val panel = config.panel(config.widgetPanels[widgetId])
+    val noAccess = config.connection?.demo != true && !context.hasLocalNetworkAccess()
     WidgetFrame {
         when {
-            config.connection?.demo != true && !context.hasLocalNetworkAccess() -> Message(
+            noAccess -> Message(
                 context.getString(R.string.widget_no_permission),
                 actionStartActivity<MainActivity>(),
             )
@@ -168,33 +166,43 @@ private fun WidgetContent(widgetId: Int, config: AppConfig, snapshot: HomeySnaps
     }
 }
 
+/** A message on its own background, so that it stays readable on any wallpaper. */
 @Composable
 private fun Message(text: String, onClick: Action) {
     Text(
         text = text,
-        modifier = GlanceModifier.fillMaxWidth().padding(8.dp).clickable(onClick),
+        modifier = GlanceModifier.fillMaxWidth().background(GlanceTheme.colors.widgetBackground).cornerRadius(16.dp)
+            .padding(12.dp).clickable(onClick),
         style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, textAlign = TextAlign.Center),
     )
 }
 
 @Composable
-private fun PanelGrid(panel: Panel, snapshot: HomeySnapshot, interactive: Boolean = true) {
+private fun PanelGrid(
+    panel: Panel,
+    snapshot: HomeySnapshot,
+    interactive: Boolean = true,
+) {
     val context = LocalContext.current
     val size = LocalSize.current
-    val showHeader = size.height >= 140.dp
-    val inner = size.width - WidgetPadding * 2
+    val problem = (snapshot.failure ?: snapshot.error)?.shortText(context)
+    // The header shows only for a problem, so the tiles get all the room.
+    val showHeader = size.height >= 140.dp && problem != null
+    val inner = size.width
     val columns = (inner / TileWidth).toInt().coerceAtLeast(1)
-    val cell = inner / columns
+    val cell = (inner - TileGap * (columns - 1)) / columns
     // Large text needs taller tiles.
-    val tileHeight = 72.dp * context.resources.configuration.fontScale.coerceAtLeast(1f)
+    val tileHeight = 66.dp * context.resources.configuration.fontScale.coerceAtLeast(1f)
     val rows = layoutRows(panel.tiles, columns)
-    Column(modifier = GlanceModifier.fillMaxSize()) {
-        if (showHeader) {
+    // A small gap on top keeps the top row clear of the corners the launcher clips.
+    Column(modifier = GlanceModifier.fillMaxSize().padding(top = TileGap)) {
+        if (showHeader) Box(GlanceModifier.fillMaxWidth().padding(bottom = TileGap)) {
+            // The header gets its own background to stay readable on the wallpaper.
             Row(
-                modifier = GlanceModifier.fillMaxWidth().padding(start = 6.dp),
+                modifier = GlanceModifier.fillMaxWidth().background(GlanceTheme.colors.widgetBackground)
+                    .cornerRadius(16.dp).padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val problem = (snapshot.failure ?: snapshot.error)?.shortText(context)
                 Text(
                     text = problem?.let { "${panel.name} - $it" } ?: panel.name,
                     modifier = GlanceModifier.defaultWeight(),
@@ -220,10 +228,11 @@ private fun PanelGrid(panel: Panel, snapshot: HomeySnapshot, interactive: Boolea
         LazyColumn(modifier = GlanceModifier.defaultWeight()) {
             items(rows, itemId = ::rowId) { row ->
                 // Glance has only equal weights, so tiles get explicit widths in grid cells.
-                Row(modifier = GlanceModifier.fillMaxWidth()) {
-                    row.forEach { tile ->
+                Row(modifier = GlanceModifier.fillMaxWidth().padding(top = if (row === rows.first()) 0.dp else TileGap)) {
+                    row.forEachIndexed { index, tile ->
                         val span = tileSpan(tile, columns)
-                        Box(GlanceModifier.width(cell * span)) {
+                        if (index > 0) Spacer(GlanceModifier.width(TileGap))
+                        Box(GlanceModifier.width(cell * span + TileGap * (span - 1))) {
                             when (val action = tile.action) {
                                 is TileAction.Slider -> SliderRow(tile, action, snapshot, sliderSegments(span, columns))
                                 is TileAction.Rocker -> RockerRow(tile, action, snapshot)
@@ -298,7 +307,7 @@ private fun TileButton(tile: Tile, snapshot: HomeySnapshot, height: Dp) {
         context.getString(R.string.tile_state_failed).takeIf { failed },
     ).joinToString(", ")
 
-    Box(modifier = GlanceModifier.fillMaxWidth().height(height).padding(3.dp)) {
+    Box(modifier = GlanceModifier.fillMaxWidth().height(height)) {
         Column(
             modifier = GlanceModifier.fillMaxSize().background(colors.background).cornerRadius(16.dp).padding(4.dp)
                 .clickable(actionRunCallback<RunTileCallback>(actionParametersOf(TileIdKey to tile.id)))
@@ -336,7 +345,7 @@ private fun WideTile(
 ) {
     val failed = tile.id in snapshot.failedTiles
     val busy = tile.id in snapshot.busyTiles
-    Box(modifier = GlanceModifier.fillMaxWidth().padding(3.dp)) {
+    Box(modifier = GlanceModifier.fillMaxWidth()) {
         Column(
             modifier = GlanceModifier.fillMaxWidth().background(GlanceTheme.colors.secondaryContainer).cornerRadius(16.dp)
                 .padding(6.dp),
