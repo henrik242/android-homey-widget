@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,8 +41,12 @@ import androidx.compose.ui.unit.dp
 import java.util.UUID
 import no.synth.homeywidget.R
 import no.synth.homeywidget.homey.ActionOption
+import no.synth.homeywidget.homey.DeviceGroup
 import no.synth.homeywidget.homey.FlowRef
 import no.synth.homeywidget.homey.HomeyDevice
+import no.synth.homeywidget.homey.deviceIcon
+import no.synth.homeywidget.homey.filterFlows
+import no.synth.homeywidget.homey.groupDevices
 import no.synth.homeywidget.homey.suggestActions
 import no.synth.homeywidget.model.Tile
 import no.synth.homeywidget.model.TileAction
@@ -103,6 +108,8 @@ private fun ActionPicker(
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var deviceId by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var expanded by rememberSaveable { mutableStateOf(setOf<String>()) }
     val openDevice = (devices as? Loadable.Loaded)?.value?.firstOrNull { it.id == deviceId }
 
     Scaffold(
@@ -117,24 +124,52 @@ private fun ActionPicker(
                 CapabilityList(openDevice, onPicked)
                 return@Column
             }
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search") },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) IconAction(R.drawable.ic_close, "Clear") { query = "" }
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            )
             PrimaryTabRow(selectedTabIndex = tab) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Devices") })
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Flows") })
             }
             if (tab == 0) {
                 LoadableContent(devices, onRetry) { list ->
+                    val groups = remember(list, query) { groupDevices(list, query) }
+                    if (groups.isEmpty()) {
+                        Text("No devices found.", Modifier.padding(16.dp))
+                        return@LoadableContent
+                    }
                     LazyColumn {
-                        items(list, key = { it.id }) { device ->
-                            ListItem(
-                                modifier = Modifier.clickable { deviceId = device.id },
-                                headlineContent = { Text(device.name) },
-                                supportingContent = { device.zoneName?.let { Text(it) } },
-                            )
+                        groups.forEach { group ->
+                            // Searching opens every matching zone.
+                            val open = query.isNotBlank() || group.zone in expanded
+                            item(key = "zone/${group.zone}") {
+                                ZoneHeader(group, open) {
+                                    expanded = if (group.zone in expanded) expanded - group.zone else expanded + group.zone
+                                }
+                            }
+                            if (open) {
+                                items(group.devices, key = { it.id }) { device ->
+                                    ListItem(
+                                        modifier = Modifier.clickable { deviceId = device.id },
+                                        leadingContent = { Icon(painterResource(deviceIcon(device).drawable()), null) },
+                                        headlineContent = { Text(device.name) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             } else {
-                LoadableContent(flows, onRetry) { list ->
+                LoadableContent(flows, onRetry) { all ->
+                    val list = remember(all, query) { filterFlows(all, query) }
                     LazyColumn {
                         items(list, key = { it.id }) { flow ->
                             ListItem(
@@ -151,6 +186,29 @@ private fun ActionPicker(
             }
         }
     }
+}
+
+@Composable
+private fun ZoneHeader(group: DeviceGroup, open: Boolean, onToggle: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle)) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(group.zone, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(
+                "${group.devices.size}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 8.dp),
+            )
+            Icon(
+                painterResource(if (open) R.drawable.ic_expand_less else R.drawable.ic_expand_more),
+                contentDescription = if (open) "Collapse" else "Expand",
+            )
+        }
+    }
+    HorizontalDivider()
 }
 
 @Composable

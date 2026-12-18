@@ -62,6 +62,19 @@ fun defaultStep(state: CapabilityState): Double {
     return maxOf(state.step ?: 0.0, fromRange)
 }
 
+/** An icon for the device itself, from its Homey class. */
+fun deviceIcon(device: HomeyDevice): TileIcon = when (device.`class`) {
+    "light" -> TileIcon.LIGHT
+    "lock" -> TileIcon.LOCK
+    "tv" -> TileIcon.TV
+    "speaker", "amplifier" -> TileIcon.SPEAKER
+    "socket" -> TileIcon.PLUG
+    "thermostat", "heater", "airconditioning" -> TileIcon.THERMOSTAT
+    "windowcoverings", "blinds", "curtain", "sunshade" -> TileIcon.BLINDS
+    "button", "remote" -> TileIcon.POWER
+    else -> TileIcon.HOME
+}
+
 fun iconFor(device: HomeyDevice, capabilityId: String): TileIcon = when {
     capabilityId == "locked" -> TileIcon.LOCK
     capabilityId == "volume_up" -> TileIcon.VOLUME_UP
@@ -71,8 +84,8 @@ fun iconFor(device: HomeyDevice, capabilityId: String): TileIcon = when {
     device.`class` == "light" || capabilityId == "dim" -> TileIcon.LIGHT
     device.`class` == "tv" -> TileIcon.TV
     device.`class` == "speaker" || device.`class` == "amplifier" -> TileIcon.SPEAKER
-    capabilityId == "onoff" -> TileIcon.POWER
-    else -> TileIcon.HOME
+    capabilityId == "onoff" && deviceIcon(device) == TileIcon.HOME -> TileIcon.POWER
+    else -> deviceIcon(device)
 }
 
 fun formatNumber(value: Double): String =

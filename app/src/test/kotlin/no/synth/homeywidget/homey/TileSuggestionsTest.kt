@@ -55,6 +55,16 @@ class TileSuggestionsTest {
     }
 
     @Test
+    fun deviceIconsFollowClass() {
+        assertEquals(TileIcon.LIGHT, deviceIcon(devices.getValue("lamp1")))
+        assertEquals(TileIcon.LOCK, deviceIcon(devices.getValue("lock1")))
+        assertEquals(TileIcon.SPEAKER, deviceIcon(devices.getValue("speaker1")))
+        val socket = HomeyDevice(id = "s", name = "Plugg", `class` = "socket")
+        assertEquals(TileIcon.PLUG, deviceIcon(socket))
+        assertEquals(TileIcon.HOME, deviceIcon(socket.copy(`class` = "vacuumcleaner")))
+    }
+
+    @Test
     fun readOnlyCapabilityOffersNothing() {
         assertTrue(suggestActions(devices.getValue("lock1"), "measure_battery").isEmpty())
     }

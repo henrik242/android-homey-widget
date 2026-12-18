@@ -22,4 +22,7 @@ fun TileIcon.drawable(active: Boolean? = null): Int = when (this) {
     TileIcon.MINUS -> R.drawable.ic_minus
     TileIcon.HOME -> R.drawable.ic_home
     TileIcon.FLOW -> R.drawable.ic_flow
+    TileIcon.PLUG -> R.drawable.ic_plug
+    TileIcon.THERMOSTAT -> R.drawable.ic_thermostat
+    TileIcon.BLINDS -> R.drawable.ic_blinds
 }
