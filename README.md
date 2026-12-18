@@ -50,3 +50,7 @@ Android Studio, or use Gradle:
 - The Homey Web API docs do not describe API key authentication. The app sends the key as
   `Authorization: Bearer <key>`.
 - Only Homey Pro (2023 and later) and Homey Pro mini have a local API with API keys.
+
+## License
+
+[GNU General Public License v2.0 or later](LICENSE) (GPL-2.0-or-later).
