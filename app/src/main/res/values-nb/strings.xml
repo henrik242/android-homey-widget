@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">Knapper for Homey-enhetene og -flowene dine</string>
+
+    <string name="error_key_unreadable">Den lagrede API-nøkkelen kan ikke leses, for eksempel etter bytte til ny telefon. Skriv den inn på nytt.</string>
+    <string name="error_no_connection">Ikke koblet til en Homey.</string>
+    <string name="error_unauthorized">Homey godtok ikke API-nøkkelen. Den er feil eller er slettet.</string>
+    <string name="error_forbidden">API-nøkkelen har ikke tilgang til dette. Sjekk tilgangene i Homey-appen.</string>
+    <string name="error_not_found">Homey har ikke lenger denne enheten eller flowen. Den kan være fjernet.</string>
+    <string name="error_timeout">Homey svarte ikke i tide.</string>
+    <string name="error_unreachable">Får ikke kontakt med Homey. Er telefonen på samme nettverk?</string>
+    <string name="error_other">Noe gikk galt: %1$s</string>
+    <string name="error_short_key">sjekk API-nøkkel</string>
+    <string name="error_short_forbidden">mangler tilgang</string>
+    <string name="error_short_not_found">enhet fjernet</string>
+    <string name="error_short_offline">frakoblet</string>
+
+    <string name="widget_no_permission">Åpne appen for å gi tilgang til lokalt nettverk</string>
+    <string name="widget_no_connection">Åpne appen for å koble til Homey</string>
+    <string name="widget_choose_panel">Trykk for å velge et panel</string>
+    <string name="widget_empty_panel">%1$s har ingen knapper ennå. Trykk for å legge til.</string>
+    <string name="widget_edit">Rediger panel</string>
+    <string name="widget_refresh">Oppdater</string>
+    <string name="tile_state_on">på</string>
+    <string name="tile_state_off">av</string>
+    <string name="tile_state_locked">låst</string>
+    <string name="tile_state_unlocked">ulåst</string>
+    <string name="tile_state_unavailable">utilgjengelig</string>
+    <string name="tile_state_failed">mislyktes</string>
+    <string name="segment_description">%1$s, sett til %2$d %%</string>
+    <string name="rocker_down">%1$s ned</string>
+    <string name="rocker_up">%1$s opp</string>
+
+    <string name="preview_panel">Stue</string>
+    <string name="preview_light">Taklys</string>
+    <string name="preview_door">Inngangsdør</string>
+    <string name="preview_tv">TV</string>
+    <string name="preview_lamp">Gulvlampe</string>
+    <string name="preview_speaker">Høyttaler</string>
+
+    <string name="back">Tilbake</string>
+    <string name="save">Lagre</string>
+    <string name="cancel">Avbryt</string>
+    <string name="delete">Slett</string>
+    <string name="retry">Prøv igjen</string>
+    <string name="name">Navn</string>
+    <string name="clear">Tøm</string>
+    <string name="search">Søk</string>
+
+    <string name="connection">Tilkobling</string>
+    <string name="new_panel">Nytt panel</string>
+    <string name="panels_intro">Et panel er et sett med knapper. Legg Homey Widget på startskjermen og velg et panel for den. Flere widgeter kan vise samme panel.</string>
+    <string name="panels_empty">Start med et panel, for eksempel «Stue», og legg til knapper for lys, låser, høyttalere og flows.</string>
+    <string name="create_first_panel">Lag ditt første panel</string>
+    <string name="add_widget_title">Legg widgeten på startskjermen</string>
+    <string name="add_widget_text">Velg så hvilket panel den skal vise.</string>
+    <string name="add_widget">Legg til widget</string>
+    <string name="local_network_off">Tilgang til lokalt nettverk er av</string>
+    <string name="local_network_needed">Appen og widgeten får ikke kontakt med Homey uten den.</string>
+    <string name="allow">Tillat</string>
+    <string name="open_settings">Åpne innstillinger</string>
+    <string name="key_unreadable_title">Skriv inn API-nøkkelen på nytt</string>
+    <string name="enter_key">Skriv inn nøkkel</string>
+    <plurals name="panel_summary_buttons">
+        <item quantity="one">%d knapp</item>
+        <item quantity="other">%d knapper</item>
+    </plurals>
+    <plurals name="panel_summary_widgets">
+        <item quantity="one">på %d widget</item>
+        <item quantity="other">på %d widgeter</item>
+    </plurals>
+
+    <string name="rename">Gi nytt navn</string>
+    <string name="rename_panel">Gi panelet nytt navn</string>
+    <string name="delete_panel">Slett panel</string>
+    <string name="delete_panel_confirm">Slette %1$s? Widgeter som viser det, vil be om et nytt panel.</string>
+    <string name="add_button">Legg til knapp</string>
+    <string name="panel_empty">Ingen knapper ennå. Legg til en for en enhet, som et lys eller en lås, eller for en flow.</string>
+    <string name="move_up">Flytt opp</string>
+    <string name="move_down">Flytt ned</string>
+
+    <string name="does_toggle">Slår %1$s på og av</string>
+    <string name="does_toggle_lock">Låser og låser opp</string>
+    <string name="does_turn_on">Slår %1$s på</string>
+    <string name="does_turn_off">Slår %1$s av</string>
+    <string name="does_lock">Låser</string>
+    <string name="does_unlock">Låser opp</string>
+    <string name="does_press">Trykker %1$s</string>
+    <plurals name="does_press_times">
+        <item quantity="one">Trykker %2$s én gang</item>
+        <item quantity="other">Trykker %2$s %1$d ganger</item>
+    </plurals>
+    <string name="does_set">Setter %1$s til %2$s</string>
+    <string name="does_raise">Øker %1$s med %2$s</string>
+    <string name="does_lower">Senker %1$s med %2$s</string>
+    <string name="does_slider">Glidebryter for %1$s</string>
+    <string name="does_rocker">Ned- og opp-knapper for %1$s</string>
+    <string name="does_flow">Starter en flow</string>
+    <string name="does_advanced_flow">Starter en avansert flow</string>
+
+    <string name="option_toggle">På og av</string>
+    <string name="option_toggle_lock">Lås og lås opp</string>
+    <string name="option_turn_on">Slå på</string>
+    <string name="option_turn_off">Slå av</string>
+    <string name="option_lock">Lås</string>
+    <string name="option_unlock">Lås opp</string>
+    <string name="option_press">Trykk</string>
+    <string name="option_slider">Glidebryter</string>
+    <string name="option_step_up">Opp med %1$s</string>
+    <string name="option_step_down">Ned med %1$s</string>
+    <string name="option_set">Sett til %1$s</string>
+    <string name="option_rocker">%1$s ned og opp</string>
+    <string name="option_rocker_step">%1$s ned og opp med %2$s</string>
+    <string name="label_on">på</string>
+    <string name="label_off">av</string>
+
+    <string name="cap_onoff">strømmen</string>
+    <string name="cap_dim">lysstyrken</string>
+    <string name="cap_locked">låsen</string>
+    <string name="cap_volume_set">volumet</string>
+    <string name="cap_volume_up">volum opp</string>
+    <string name="cap_volume_down">volum ned</string>
+    <string name="cap_volume_mute">lyd av</string>
+    <string name="cap_target_temperature">ønsket temperatur</string>
+    <string name="cap_windowcoverings_set">posisjonen</string>
+
+    <string name="choose_action">Velg hva knappen gjør</string>
+    <string name="devices">Enheter</string>
+    <string name="flows">Flows</string>
+    <string name="advanced_flow">Avansert flow</string>
+    <string name="zone_other">Annet</string>
+    <string name="no_devices">Fant ingen enheter.</string>
+    <string name="no_flows">Fant ingen flows. Bare flows som kan startes manuelt, kan startes fra en knapp.</string>
+    <string name="unavailable">Utilgjengelig</string>
+    <string name="expand">Vis</string>
+    <string name="collapse">Skjul</string>
+    <string name="nothing_to_control">Denne enheten har ingenting en knapp kan styre.</string>
+    <string name="combined">Ned og opp</string>
+    <string name="button_title">Knapp</string>
+    <string name="delete_button">Slett knapp</string>
+    <string name="delete_button_confirm">Slette %1$s?</string>
+    <string name="label">Tekst</string>
+    <string name="change_action">Endre handling</string>
+    <string name="presses_per_tap">Trykk per berøring</string>
+    <string name="fewer">Færre</string>
+    <string name="more">Flere</string>
+    <string name="width">Bredde</string>
+    <string name="width_full">Hel rad</string>
+    <string name="width_3">3 ruter</string>
+    <string name="width_2">2 ruter</string>
+    <string name="width_hint">Høyst så bred. En smalere widget får plass til færre.</string>
+    <string name="icon">Ikon</string>
+
+    <string name="icon_power">Strøm</string>
+    <string name="icon_light">Lys</string>
+    <string name="icon_light_off">Lys av</string>
+    <string name="icon_lock">Lås</string>
+    <string name="icon_unlock">Lås opp</string>
+    <string name="icon_tv">TV</string>
+    <string name="icon_speaker">Høyttaler</string>
+    <string name="icon_volume_up">Volum opp</string>
+    <string name="icon_volume_down">Volum ned</string>
+    <string name="icon_volume_off">Lyd av</string>
+    <string name="icon_play">Spill av</string>
+    <string name="icon_pause">Pause</string>
+    <string name="icon_plus">Pluss</string>
+    <string name="icon_minus">Minus</string>
+    <string name="icon_home">Hjem</string>
+    <string name="icon_flow">Flow</string>
+    <string name="icon_plug">Stikkontakt</string>
+    <string name="icon_thermostat">Termostat</string>
+    <string name="icon_blinds">Persienner</string>
+
+    <string name="connect_title">Koble til Homey</string>
+    <string name="connect_step_1">1. Åpne Homeys nettgrensesnitt nedenfor, eller Homey-appen, og gå til API-nøkler i innstillingene.</string>
+    <string name="connect_step_2">2. Lag en nøkkel som kan se og styre enheter, se soner, og se og starte flows.</string>
+    <string name="connect_step_3">3. Kopier nøkkelen og lim den inn nedenfor.</string>
+    <string name="homey_address">Homey-adresse</string>
+    <string name="homey_address_hint">Lokal IP. Appen bruker https når nettverket tillater det.</string>
+    <string name="api_key">API-nøkkel</string>
+    <string name="paste">Lim inn</string>
+    <string name="open_web">Åpne Homeys nettgrensesnitt</string>
+    <string name="connecting">Kobler til…</string>
+    <string name="test_and_save">Test og lagre</string>
+    <string name="searching">Leter etter Homey på nettverket…</string>
+    <string name="search_failed">Søket mislyktes: %1$s</string>
+    <string name="none_found">Fant ingen Homey på dette nettverket. Skriv inn adressen nedenfor.</string>
+    <string name="found">Funnet på dette nettverket:</string>
+    <string name="search_again">Søk igjen</string>
+    <string name="local_network_rationale">For å finne Homey og snakke med den trenger appen tilgang til enheter på det lokale nettverket. Ingenting forlater nettverket ditt.</string>
+    <string name="allow_and_search">Tillat og søk</string>
+    <string name="local_network_denied">Appen trenger tilgang til lokalt nettverk for å nå Homey.</string>
+    <plurals name="connected">
+        <item quantity="one">Koblet til %2$s. Fant %1$d enhet.</item>
+        <item quantity="other">Koblet til %2$s. Fant %1$d enheter.</item>
+    </plurals>
+    <string name="missing_zones">Nøkkelen kan ikke se soner, så enhetene grupperes ikke etter rom.</string>
+    <string name="missing_flows">Nøkkelen kan ikke se flows, så knapper kan ikke starte dem.</string>
+
+    <string name="choose_panel">Velg et panel</string>
+    <string name="connect_first">Koble til Homey først, og lag så et panel med knapper.</string>
+    <string name="make_panel_first">Lag et panel med knapper først.</string>
+    <string name="shown_now">Vises nå</string>
+    <string name="edit_panels">Rediger paneler</string>
+    <string name="connect_to_homey">Koble til Homey</string>
+</resources>

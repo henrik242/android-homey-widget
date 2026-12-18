@@ -158,6 +158,7 @@ class TileSuggestionsTest {
         assertEquals("35%", formatValue(CapabilityState(min = 0.0, max = 1.0, value = JsonPrimitive(0.35))))
         assertEquals("21${sep}5 °C", formatValue(CapabilityState(min = 5.0, max = 30.0, units = "°C", value = JsonPrimitive(21.5))))
         assertEquals("3", formatValue(CapabilityState(value = JsonPrimitive(3.0))))
+        assertEquals("21${sep}4 °C", formatValue(CapabilityState(units = "°C", value = JsonPrimitive(21.37))))
     }
 
     @Test

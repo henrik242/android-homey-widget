@@ -23,6 +23,8 @@ val gitShortSha = providers.exec {
 }.standardOutput.asText.map { it.trim().ifEmpty { "dev" } }.orElse("dev")
 
 android {
+    // Lets users pick the app language in the system settings.
+    androidResources { generateLocaleConfig = true }
     namespace = "no.synth.homeywidget"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }

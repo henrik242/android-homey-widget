@@ -163,12 +163,12 @@ fun iconFor(device: HomeyDevice, capabilityId: String): TileIcon = when {
     else -> deviceIcon(device)
 }
 
-/** A short number in the user's locale: "2", "0.05", "21,5". */
-fun formatNumber(value: Double): String {
+/** A short number in the user's locale with at most [decimals] decimals: "2", "0.05", "21,5". */
+fun formatNumber(value: Double, decimals: Int = 2): String {
     val rounded = round4(value)
     if (rounded == rounded.toLong().toDouble()) return rounded.toLong().toString()
     // Locales with a decimal comma give "2,50"; trim zeros and either separator.
-    return "%.2f".format(rounded).trimEnd('0').trimEnd('.', ',').let { if (it == "-0") "0" else it }
+    return "%.${decimals}f".format(rounded).trimEnd('0').trimEnd('.', ',').let { if (it == "-0") "0" else it }
 }
 
 /** Short text for a capability value on a tile: "35%", "21.5 °C", "On". */
@@ -179,6 +179,7 @@ fun formatValue(state: CapabilityState): String? {
     return if (state.min == 0.0 && state.max == 1.0 && (state.units.isNullOrEmpty() || state.units == "%")) {
         "${(n * 100).toInt()}%"
     } else {
-        listOfNotNull(formatNumber(n), state.units).joinToString(" ")
+        // One decimal is enough on a tile: 21.5 °C, not 21.37 °C.
+        listOfNotNull(formatNumber(n, decimals = 1), state.units).joinToString(" ")
     }
 }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Homey Widget</string>
+    <string name="app_name" translatable="false">Homey Widget</string>
     <string name="widget_description">Buttons for your Homey devices and flows</string>
 
     <string name="error_key_unreadable">The saved API key cannot be read, for example after a move to a new phone. Enter it again.</string>
@@ -50,7 +50,7 @@
     <string name="search">Search</string>
 
     <!-- Panels -->
-    <string name="panels_title">Homey Widget</string>
+    <string name="panels_title" translatable="false">Homey Widget</string>
     <string name="connection">Connection</string>
     <string name="new_panel">New panel</string>
     <string name="panels_intro">A panel is a set of buttons. Add the Homey Widget to your home screen and choose a panel for it. Several widgets can show the same panel.</string>
@@ -73,7 +73,7 @@
         <item quantity="one">on %d widget</item>
         <item quantity="other">on %d widgets</item>
     </plurals>
-    <string name="panel_summary">%1$s, %2$s</string>
+    <string name="panel_summary" translatable="false">%1$s, %2$s</string>
 
     <!-- Panel -->
     <string name="rename">Rename</string>
