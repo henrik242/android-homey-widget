@@ -64,6 +64,10 @@ Android Studio, or use Gradle:
   describes.
 - Only Homey Pro (2023 and later) and Homey Pro mini have a local API with API keys.
 
+## Privacy
+
+The app collects no data. See [PRIVACY.md](PRIVACY.md).
+
 ## License
 
 [GNU General Public License v2.0 or later](LICENSE) (GPL-2.0-or-later).

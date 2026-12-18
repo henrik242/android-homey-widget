@@ -41,3 +41,15 @@ Repository secrets for CI debug builds, so that each APK installs over the last 
 `DEBUG_KEYSTORE_BASE64`, `DEBUG_STORE_PASSWORD`, `DEBUG_KEY_ALIAS`, `DEBUG_KEY_PASSWORD`.
 
 Local release builds read the `SIGNING_*` values from the environment or `local.properties`.
+
+## Play Console
+
+- Privacy policy URL: the `PRIVACY.md` file of this repository.
+- Data safety: the app collects no data and shares no data. The API key and panels stay on the
+  device, and the API key is encrypted.
+- Data safety: data in transit is not always encrypted. Local network traffic to the Homey uses
+  http when the router blocks `homeylocal.com`. Nothing leaves the local network.
+- Content rating: utility, with no user content.
+- Ads: none.
+- Target audience: adults (18+), not directed at children.
+
