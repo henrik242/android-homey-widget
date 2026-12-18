@@ -32,9 +32,9 @@ jobs:
       # The pushed commit, not github.sha: on a pull request that is GitHub's merge commit,
       # which is on no branch.
       BUILD_GIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-      # Dependabot runs and pull requests from forks get no secrets, so they build with a
-      # generated debug key.
-      HAS_DEBUG_KEY: ${{ github.actor != 'dependabot[bot]' && !github.event.pull_request.head.repo.fork }}
+      # Without the debug key secret (not set up yet, Dependabot, forks), build with a generated
+      # debug key.
+      HAS_DEBUG_KEY: ${{ secrets.DEBUG_KEYSTORE_BASE64 != '' && github.actor != 'dependabot[bot]' && !github.event.pull_request.head.repo.fork }}
 
     steps:
     - name: Checkout code
