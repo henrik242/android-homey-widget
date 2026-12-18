@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -58,6 +59,10 @@ fun ConnectionScreen(
     hasLocalNetwork: Boolean,
     onSearch: () -> Unit,
     onConnect: (url: String, apiKey: String) -> Unit,
+    /** True while the demo runs. */
+    demo: Boolean,
+    /** Starts the demo; null while it runs. */
+    onDemo: (() -> Unit)?,
     onBack: (() -> Unit)?,
 ) {
     var url by rememberSaveable { mutableStateOf(currentUrl.orEmpty()) }
@@ -80,6 +85,11 @@ fun ConnectionScreen(
             if (settings) {
                 HorizontalDivider()
                 Text(stringResource(R.string.homey_connection), style = MaterialTheme.typography.titleSmall)
+            }
+            if (demo) {
+                Card(Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.demo_running), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+                }
             }
             DiscoveryPanel(discovery, hasLocalNetwork, selected = url, onPick = { url = it.address }, onSearch = onSearch)
             OutlinedTextField(
@@ -131,6 +141,13 @@ fun ConnectionScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(stringResource(if (test == ConnectionTest.Running) R.string.connecting else R.string.test_and_save))
+            }
+            if (onDemo != null) {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Text(stringResource(R.string.demo_explanation), style = MaterialTheme.typography.bodyMedium)
+                OutlinedButton(onClick = onDemo, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.try_demo))
+                }
             }
         }
     }

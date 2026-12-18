@@ -189,6 +189,18 @@
     <string name="language_norwegian" translatable="false">Norsk</string>
     <string name="homey_connection">Homey connection</string>
 
+    <!-- Demo -->
+    <string name="try_demo">Try without a Homey</string>
+    <string name="demo_explanation">No Homey at hand? Try the app and the widget with made-up devices. Nothing is sent anywhere.</string>
+    <string name="demo_running">Demo mode: the devices are made up. Enter your Homey\'s address and API key below to use your own.</string>
+    <string name="demo_panel">Demo</string>
+    <string name="demo_hallway">Hallway</string>
+    <string name="demo_kitchen">Kitchen</string>
+    <string name="demo_kitchen_lights">Kitchen lights</string>
+    <string name="demo_heat_pump">Heat pump</string>
+    <string name="demo_good_night">Good night</string>
+    <string name="demo_movie_time">Movie time</string>
+
     <!-- Connection -->
     <string name="connect_title">Connect to Homey</string>
     <string name="connect_step_1">1. Open the Homey web interface below, or the Homey app, and go to Settings &gt; API Keys.</string>

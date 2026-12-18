@@ -135,8 +135,10 @@ private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
             }
         }
     }
+    val demo = config.connection?.demo == true
     val localNetwork = when {
-        hasLocalNetwork -> LocalNetworkAccess.GRANTED
+        // The demo needs no network.
+        hasLocalNetwork || demo -> LocalNetworkAccess.GRANTED
         deniedForever -> LocalNetworkAccess.OPEN_SETTINGS
         else -> LocalNetworkAccess.ASK
     }
@@ -161,6 +163,8 @@ private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
             hasLocalNetwork = hasLocalNetwork,
             onSearch = { withLocalNetwork { vm.discoverHomeys() } },
             onConnect = { url, key -> withLocalNetwork { vm.connect(url, key) {} } },
+            demo = false,
+            onDemo = { vm.startDemo() },
             onBack = null,
         )
         return
@@ -180,13 +184,15 @@ private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
             snackbarHost = snackbar,
         )
         Screen.Connection -> ConnectionScreen(
-            currentUrl = config.connection.baseUrl,
+            currentUrl = config.connection.baseUrl.takeUnless { demo },
             currentKey = remember { vm.savedApiKey() },
             test = test,
             discovery = discovery,
             hasLocalNetwork = hasLocalNetwork,
             onSearch = { withLocalNetwork { vm.discoverHomeys() } },
             onConnect = { url, key -> withLocalNetwork { vm.connect(url, key) { back() } } },
+            demo = demo,
+            onDemo = if (demo) null else ({ vm.startDemo { back() } }),
             onBack = { back() },
         )
         is Screen.PanelDetail -> {

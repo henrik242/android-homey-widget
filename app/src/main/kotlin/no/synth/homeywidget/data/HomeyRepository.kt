@@ -55,6 +55,7 @@ class HomeyRepository(
     private val clock: () -> Long = System::currentTimeMillis,
     /** Finds the current IP of the Homey with this mDNS id, or null. */
     private val locate: suspend (homeyId: String) -> String? = { null },
+    private val demo: Lazy<DemoHomey> = lazy { DemoHomey() },
 ) {
     private val _snapshot = MutableStateFlow(HomeySnapshot())
     val snapshot: StateFlow<HomeySnapshot> = _snapshot
@@ -72,6 +73,9 @@ class HomeyRepository(
     @Synchronized
     private fun clientFor(connection: HomeyConnection): HomeyClient {
         cached?.let { (c, client) -> if (c == connection) return client else client.close() }
+        if (connection.demo) {
+            return HomeyClient(DemoHomey.URL, DEMO_KEY, demo.value.engine()).also { cached = connection to it }
+        }
         val key = apiKey(connection)
             ?: throw HomeyException("Cannot decrypt the API key", kind = HomeyError.Kind.KEY_UNREADABLE)
         return HomeyClient(connection.baseUrl, key, engineFactory()).also { cached = connection to it }
@@ -79,7 +83,7 @@ class HomeyRepository(
 
     /** The saved API key, or null if it cannot be decrypted (for example after a Keystore reset). */
     fun apiKey(connection: HomeyConnection): String? =
-        runCatching { cipher.decrypt(connection.encryptedApiKey) }
+        if (connection.demo) DEMO_KEY else runCatching { cipher.decrypt(connection.encryptedApiKey) }
             .onFailure { Timber.w(it, "Cannot decrypt the saved API key") }
             .getOrNull()
 
@@ -120,6 +124,15 @@ class HomeyRepository(
         if (e.kind != HomeyError.Kind.FORBIDDEN) throw e
         true
     }
+
+    /** Switches to the made-up Homey of the demo. */
+    suspend fun startDemo() {
+        configStore.update { it.copy(connection = HomeyConnection(DemoHomey.URL, "", demo = true)) }
+        _snapshot.value = HomeySnapshot()
+    }
+
+    /** The demo's ready-made panel. */
+    fun demoPanel() = demo.value.panel()
 
     suspend fun saveConnection(baseUrl: String, apiKey: String, homeyId: String? = null) {
         val connection = HomeyConnection(HomeyClient.normalizeBaseUrl(baseUrl), cipher.encrypt(apiKey), homeyId)
@@ -330,4 +343,8 @@ private const val LOCATE_INTERVAL_MS = 5 * 60_000L
 private const val FAILURE_SHOWN_MS = 10_000L
 
 /** Confirmed writes kept for refreshes in flight; a refresh never takes longer than a few writes. */
-private const val MAX_WRITTEN = 20
+private const val MAX_WRITTEN = 2
+
+/** Stands in for the API key of the demo, which has none. */
+private const val DEMO_KEY = "demo"
+

@@ -15,7 +15,7 @@ import org.junit.Test
 class ConfigFormatTest {
     private val golden = """
         {
-          "connection": {"baseUrl": "https://192-168-1-10.homey.homeylocal.com", "encryptedApiKey": "c2VjcmV0", "homeyId": "abc123"},
+          "connection": {"baseUrl": "https://192-168-1-10.homey.homeylocal.com", "encryptedApiKey": "c2VjcmV0", "homeyId": "abc123", "demo": false},
           "panels": [{
             "id": "p1",
             "name": "Living room",
@@ -76,6 +76,7 @@ class ConfigFormatTest {
             "action": {"type": "set", "deviceId": "d", "capabilityId": "onoff", "value": true}}]}]}"""
         val config = AppConfigSerializer.decode(old)!!
         assertEquals(null, config.connection?.homeyId)
+        assertEquals(false, config.connection?.demo)
         assertEquals(1, (config.panels.single().tiles.single().action as TileAction.SetValue).repeat)
         assertEquals(emptyMap<Int, String>(), config.widgetPanels)
     }

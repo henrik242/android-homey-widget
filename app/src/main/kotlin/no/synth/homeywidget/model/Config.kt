@@ -21,6 +21,8 @@ data class HomeyConnection(
     val encryptedApiKey: String,
     /** The Homey's id from mDNS, to find it again if its IP changes. */
     val homeyId: String? = null,
+    /** The made-up Homey of the demo, not a real one. */
+    val demo: Boolean = false,
 )
 
 @Serializable

@@ -13,6 +13,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import no.synth.homeywidget.data.ConfigStore
+import no.synth.homeywidget.data.DemoHomey
+import no.synth.homeywidget.data.DemoNames
 import no.synth.homeywidget.data.HomeyDiscovery
 import no.synth.homeywidget.data.HomeyRepository
 import no.synth.homeywidget.data.KeystoreSecretCipher
@@ -25,9 +27,11 @@ class HomeyWidgetApplication : Application() {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val configStore by lazy { ConfigStore.create(this) }
     val homey by lazy {
-        HomeyRepository(configStore, KeystoreSecretCipher(), appScope, locate = { id ->
-            if (hasLocalNetworkAccess()) discovery.locate(id) else null
-        })
+        HomeyRepository(
+            configStore, KeystoreSecretCipher(), appScope,
+            locate = { id -> if (hasLocalNetworkAccess()) discovery.locate(id) else null },
+            demo = lazy { DemoHomey(DemoNames.from(this)) },
+        )
     }
     val discovery by lazy { HomeyDiscovery(this) }
 

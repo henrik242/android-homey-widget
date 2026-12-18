@@ -84,7 +84,9 @@ class HomeyPanelWidget : GlanceAppWidget() {
         val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val initial = app.configStore.current()
         coroutineScope {
-            if (context.hasLocalNetworkAccess()) launch { app.homey.refresh(maxAgeMs = 20_000) }
+            if (initial.connection?.demo == true || context.hasLocalNetworkAccess()) {
+                launch { app.homey.refresh(maxAgeMs = 20_000) }
+            }
             provideContent {
                 val config by app.configStore.config.collectAsState(initial)
                 val snapshot by app.homey.snapshot.collectAsState()
@@ -135,7 +137,7 @@ private fun WidgetContent(widgetId: Int, config: AppConfig, snapshot: HomeySnaps
     val panel = config.panel(config.widgetPanels[widgetId])
     WidgetFrame {
         when {
-            !context.hasLocalNetworkAccess() -> Message(
+            config.connection?.demo != true && !context.hasLocalNetworkAccess() -> Message(
                 context.getString(R.string.widget_no_permission),
                 actionStartActivity<MainActivity>(),
             )

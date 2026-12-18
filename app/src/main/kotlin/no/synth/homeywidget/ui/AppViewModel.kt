@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import no.synth.homeywidget.HomeyWidgetApplication
+import no.synth.homeywidget.data.DemoHomey
 import no.synth.homeywidget.R
 import no.synth.homeywidget.data.DiscoveredHomey
 import no.synth.homeywidget.homey.FlowRef
@@ -86,7 +87,18 @@ class AppViewModel(private val app: HomeyWidgetApplication) : ViewModel() {
     val devices = MutableStateFlow<Loadable<List<HomeyDevice>>>(Loadable.Loading)
     val flows = MutableStateFlow<Loadable<List<FlowRef>>>(Loadable.Loading)
 
-    fun savedApiKey(): String? = config.value?.connection?.let(app.homey::apiKey)
+    fun savedApiKey(): String? = config.value?.connection?.takeUnless { it.demo }?.let(app.homey::apiKey)
+
+    /** Starts the demo with its ready-made panel. */
+    fun startDemo(onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            app.homey.startDemo()
+            val panel = app.homey.demoPanel()
+            app.configStore.update { config -> if (config.panel(panel.id) != null) config else config.withPanel(panel) }
+            HomeyPanelWidget().updateAll(app)
+            onDone()
+        }
+    }
 
     /** True when a connection is saved but its API key cannot be decrypted, as after a device transfer. */
     fun keyUnreadable(config: AppConfig): Boolean = config.connection?.let { app.homey.apiKey(it) == null } == true
@@ -106,6 +118,8 @@ class AppViewModel(private val app: HomeyWidgetApplication) : ViewModel() {
                 // A Homey picked from the search can be found again if its IP changes.
                 val homeyId = discovery.value.found.firstOrNull { it.address == baseUrl.trim() }?.id
                 app.homey.saveConnection(check.baseUrl, apiKey, homeyId)
+                // The demo panel's devices are not on a real Homey.
+                app.configStore.update { it.withoutPanel(DemoHomey.PANEL_ID) }
                 val host = check.baseUrl.substringAfter("://")
                 val connected = app.resources.getQuantityString(R.plurals.connected, check.devices, check.devices, host)
                 val warnings = check.missing.map { missing ->

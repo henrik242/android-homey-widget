@@ -174,6 +174,16 @@
     <string name="language">Språk</string>
     <string name="language_system">Telefonens</string>
     <string name="homey_connection">Tilkobling til Homey</string>
+    <string name="try_demo">Prøv uten Homey</string>
+    <string name="demo_explanation">Har du ingen Homey for hånden? Prøv appen og widgeten med oppdiktede enheter. Ingenting sendes noe sted.</string>
+    <string name="demo_running">Demomodus: enhetene er oppdiktet. Skriv inn adressen og API-nøkkelen til din Homey nedenfor for å bruke dine egne.</string>
+    <string name="demo_panel">Demo</string>
+    <string name="demo_hallway">Gang</string>
+    <string name="demo_kitchen">Kjøkken</string>
+    <string name="demo_kitchen_lights">Kjøkkenlys</string>
+    <string name="demo_heat_pump">Varmepumpe</string>
+    <string name="demo_good_night">God natt</string>
+    <string name="demo_movie_time">Filmkveld</string>
     <string name="connect_title">Koble til Homey</string>
     <string name="connect_step_1">1. Åpne Homeys nettgrensesnitt nedenfor, eller Homey-appen, og gå til API-nøkler i innstillingene.</string>
     <string name="connect_step_2">2. Lag en nøkkel som kan se og styre enheter, se soner, og se og starte flows.</string>
