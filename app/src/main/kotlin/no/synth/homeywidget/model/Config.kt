@@ -62,16 +62,12 @@ sealed interface TileAction {
         val repeat: Int = 1,
     ) : TileAction
 
-    companion object {
-        const val MAX_REPEAT = 10
-    }
-
     /** Adds [delta] to a number capability such as `volume_set`, clamped to its range. */
     @Serializable
     @SerialName("step")
     data class Step(val deviceId: String, val capabilityId: String, val delta: Double) : TileAction
 
-    /** A row of level segments for a number capability with a range (`dim`, `volume_set`). Its icon toggles power. */
+    /** A row of level segments for a number capability with a range (`dim`, `volume_set`). Its label toggles power. */
     @Serializable
     @SerialName("slider")
     data class Slider(val deviceId: String, val capabilityId: String) : TileAction
@@ -84,6 +80,10 @@ sealed interface TileAction {
     @Serializable
     @SerialName("flow")
     data class Flow(val flowId: String, val advanced: Boolean) : TileAction
+
+    companion object {
+        const val MAX_REPEAT = 10
+    }
 }
 
 val TileAction.deviceCapability: Pair<String, String>?

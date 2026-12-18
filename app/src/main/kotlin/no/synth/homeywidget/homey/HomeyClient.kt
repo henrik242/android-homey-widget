@@ -6,8 +6,6 @@ import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.timeout
-import io.ktor.client.plugins.api.Send
-import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.bearerAuth
@@ -24,7 +22,6 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import timber.log.Timber
 
 /** Homey Pro Web API, authenticated with an API key from the Homey settings. */
 class HomeyClient(
@@ -37,16 +34,7 @@ class HomeyClient(
 
     private val http = HttpClient(engine) {
         expectSuccess = false
-        install(ContentNegotiation) { json(json) }
-        install(createClientPlugin("Timing") {
-            on(Send) { request ->
-                val start = System.nanoTime()
-                proceed(request).also {
-                    Timber.d("HTTP %s %s -> %d in %d ms", request.method.value, it.request.url.encodedPath,
-                        it.response.status.value, (System.nanoTime() - start) / 1_000_000)
-                }
-            }
-        })
+        install(ContentNegotiation) { json(apiJson) }
         install(HttpTimeout) {
             connectTimeoutMillis = 4_000
             requestTimeoutMillis = 8_000
@@ -101,7 +89,7 @@ class HomeyClient(
     override fun close() = http.close()
 
     companion object {
-        val json = Json {
+        val apiJson = Json {
             ignoreUnknownKeys = true
             explicitNulls = false
             coerceInputValues = true

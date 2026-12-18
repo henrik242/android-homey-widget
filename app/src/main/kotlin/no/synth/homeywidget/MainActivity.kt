@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
 private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
     val config = vm.config.collectAsStateWithLifecycle().value ?: return
     var stackJson by rememberSaveable { mutableStateOf(Json.encodeToString(listOf<Screen>(Screen.Panels))) }
-    val stack = Json.decodeFromString<List<Screen>>(stackJson)
+    val stack = remember(stackJson) { Json.decodeFromString<List<Screen>>(stackJson) }
     fun go(to: Screen) { stackJson = Json.encodeToString(stack + to) }
     fun back() { stackJson = Json.encodeToString(stack.dropLast(1)) }
 

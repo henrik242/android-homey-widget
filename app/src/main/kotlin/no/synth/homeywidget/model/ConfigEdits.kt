@@ -1,0 +1,36 @@
+package no.synth.homeywidget.model
+
+/** Edits to the saved configuration. Pure, so that they are easy to test. */
+
+fun AppConfig.withPanel(panel: Panel): AppConfig = copy(panels = panels + panel)
+
+/** Removes the panel and the widget assignments that show it. */
+fun AppConfig.withoutPanel(panelId: String): AppConfig = copy(
+    panels = panels.filterNot { it.id == panelId },
+    widgetPanels = widgetPanels.filterValues { it != panelId },
+)
+
+fun AppConfig.editPanel(panelId: String, transform: (Panel) -> Panel): AppConfig =
+    copy(panels = panels.map { if (it.id == panelId) transform(it) else it })
+
+/** Replaces the tile with the same id, or adds it at the end. */
+fun Panel.withTile(tile: Tile): Panel {
+    val index = tiles.indexOfFirst { it.id == tile.id }
+    return copy(tiles = if (index < 0) tiles + tile else tiles.toMutableList().also { it[index] = tile })
+}
+
+fun Panel.withoutTile(tileId: String): Panel = copy(tiles = tiles.filterNot { it.id == tileId })
+
+/** Moves a tile [by] places; a move past either end changes nothing. */
+fun Panel.moveTile(tileId: String, by: Int): Panel {
+    val from = tiles.indexOfFirst { it.id == tileId }
+    val to = from + by
+    if (from < 0 || to !in tiles.indices) return this
+    return copy(tiles = tiles.toMutableList().also { it.add(to, it.removeAt(from)) })
+}
+
+/** Keeps only the assignments of widgets that still exist. */
+fun AppConfig.keepWidgets(live: Set<Int>): AppConfig {
+    val kept = widgetPanels.filterKeys { it in live }
+    return if (kept.size == widgetPanels.size) this else copy(widgetPanels = kept)
+}

@@ -9,7 +9,7 @@ import org.junit.Test
 
 class TileSuggestionsTest {
     private val devices: Map<String, HomeyDevice> =
-        HomeyClient.json.decodeFromString(DEVICES_JSON)
+        HomeyClient.apiJson.decodeFromString(DEVICES_JSON)
 
     @Test
     fun booleanGetableOffersToggleFirst() {

@@ -1,9 +1,11 @@
 package no.synth.homeywidget.homey
 
+import kotlin.math.round
 import kotlin.math.roundToLong
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonPrimitive
 import no.synth.homeywidget.model.TileAction
+import no.synth.homeywidget.model.deviceCapability
 
 /** Pause between repeated presses, so an IR receiver sees separate commands. */
 const val REPEAT_GAP_MS = 250L
@@ -24,7 +26,7 @@ data class Plan(
 }
 
 /** True if planning [action] needs the current device state. */
-fun needsState(action: TileAction): Boolean =
+private fun needsState(action: TileAction): Boolean =
     action is TileAction.Toggle || action is TileAction.Step || action is TileAction.Slider
 
 /** The plan for a tap, from what is known about [device]. Null for flows, which set no capability. */
@@ -77,8 +79,8 @@ suspend fun HomeyClient.execute(plan: Plan): List<CapabilityChange> {
 }
 
 /**
- * Runs a tap on a tile. For a slider this is the power button. [known] is the device state to plan
- * from; without it, the state is read from Homey first when the action needs it.
+ * Runs a tap on a tile; for a slider, a tap on its label, which toggles power. [known] is the device
+ * state to plan from; without it, the state is read from Homey first when the action needs it.
  */
 suspend fun HomeyClient.run(action: TileAction, known: HomeyDevice? = null): List<CapabilityChange> {
     if (action is TileAction.Flow) {
@@ -86,13 +88,8 @@ suspend fun HomeyClient.run(action: TileAction, known: HomeyDevice? = null): Lis
         return emptyList()
     }
     if (action is TileAction.Rocker) throw HomeyException("A rocker runs its down or up half")
-    val target = when (action) {
-        is TileAction.Toggle -> action.deviceId
-        is TileAction.Step -> action.deviceId
-        is TileAction.Slider -> action.deviceId
-        else -> null
-    }
-    val device = if (needsState(action) && known == null && target != null) device(target) else known
+    val target = action.deviceCapability?.first
+    val device = if (known == null && needsState(action) && target != null) device(target) else known
     return execute(requireNotNull(plan(action, device)))
 }
 
@@ -120,7 +117,7 @@ fun stepValue(state: CapabilityState, delta: Double): Double {
     val step = state.step?.takeIf { it > 0 }
     val origin = state.min ?: 0.0
     val raw = current + delta
-    val snapped = if (step == null) raw else origin + kotlin.math.round((raw - origin) / step) * step
+    val snapped = if (step == null) raw else origin + round((raw - origin) / step) * step
     return round4(snapped.coerceIn(state.min ?: Double.NEGATIVE_INFINITY, state.max ?: Double.POSITIVE_INFINITY))
 }
 

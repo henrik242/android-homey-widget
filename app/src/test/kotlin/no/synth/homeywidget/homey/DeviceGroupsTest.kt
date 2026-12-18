@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DeviceGroupsTest {
-    private val devices: List<HomeyDevice> = HomeyClient.json.decodeFromString<Map<String, HomeyDevice>>(DEVICES_JSON)
+    private val devices: List<HomeyDevice> = HomeyClient.apiJson.decodeFromString<Map<String, HomeyDevice>>(DEVICES_JSON)
         .values.map { d -> d.copy(zoneName = mapOf("z1" to "Stue", "z2" to "Gang")[d.zone]) }
 
     private val sensor = HomeyDevice(
