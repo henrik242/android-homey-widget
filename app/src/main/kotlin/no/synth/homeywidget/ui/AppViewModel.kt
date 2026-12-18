@@ -4,18 +4,25 @@ import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import no.synth.homeywidget.HomeyWidgetApplication
+import no.synth.homeywidget.data.DiscoveredHomey
 import no.synth.homeywidget.homey.FlowRef
+import no.synth.homeywidget.homey.HomeyClient
 import no.synth.homeywidget.homey.HomeyDevice
 import no.synth.homeywidget.model.AppConfig
 import no.synth.homeywidget.model.Panel
 import no.synth.homeywidget.model.Tile
 import no.synth.homeywidget.widget.HomeyPanelWidget
+
+private const val DISCOVERY_MS = 10_000L
 
 sealed interface Loadable<out T> {
     data object Loading : Loadable<Nothing>
@@ -29,20 +36,54 @@ sealed interface ConnectionTest {
     data class Failed(val message: String) : ConnectionTest
 }
 
+data class DiscoveryState(
+    val searching: Boolean = false,
+    val found: List<DiscoveredHomey> = emptyList(),
+    val error: String? = null,
+)
+
 class AppViewModel(private val app: HomeyWidgetApplication) : ViewModel() {
+    val discovery = MutableStateFlow(DiscoveryState())
+    private var discoveryJob: Job? = null
+
+    /** Searches the LAN for [DISCOVERY_MS]. */
+    fun discoverHomeys() {
+        discoveryJob?.cancel()
+        discovery.value = DiscoveryState(searching = true)
+        discoveryJob = viewModelScope.launch {
+            try {
+                withTimeoutOrNull(DISCOVERY_MS) {
+                    app.discovery.discover().collect { discovery.value = discovery.value.copy(found = it) }
+                }
+                discovery.value = discovery.value.copy(searching = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                discovery.value = discovery.value.copy(searching = false, error = e.message)
+            }
+        }
+    }
+
     val config: StateFlow<AppConfig?> = app.configStore.config
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val connectionTest = MutableStateFlow<ConnectionTest>(ConnectionTest.Idle)
+
+    /** A one-time message for the snackbar. */
+    val message = MutableStateFlow<String?>(null)
     val devices = MutableStateFlow<Loadable<List<HomeyDevice>>>(Loadable.Loading)
     val flows = MutableStateFlow<Loadable<List<FlowRef>>>(Loadable.Loading)
+
+    fun savedApiKey(): String? = config.value?.connection?.let(app.homey::apiKey)
 
     fun connect(baseUrl: String, apiKey: String, onDone: () -> Unit) {
         connectionTest.value = ConnectionTest.Running
         viewModelScope.launch {
             try {
-                app.homey.testConnection(baseUrl, apiKey)
+                val count = app.homey.testConnection(baseUrl, apiKey)
                 app.homey.saveConnection(baseUrl, apiKey)
+                val host = HomeyClient.normalizeBaseUrl(baseUrl).substringAfter("://")
+                message.value = "Connected to $host. $count device${if (count == 1) "" else "s"} found."
                 connectionTest.value = ConnectionTest.Idle
                 refreshWidgets()
                 onDone()

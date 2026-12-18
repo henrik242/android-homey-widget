@@ -45,6 +45,12 @@ class HomeyRepository(
             .also { cached = connection to it }
     }
 
+    /** The saved API key, or null if it cannot be decrypted (for example after a Keystore reset). */
+    fun apiKey(connection: HomeyConnection): String? =
+        runCatching { cipher.decrypt(connection.encryptedApiKey) }
+            .onFailure { Timber.w(it, "Cannot decrypt the saved API key") }
+            .getOrNull()
+
     suspend fun client(): HomeyClient? = configStore.current().connection?.let(::clientFor)
 
     /** Checks an address and key before saving them. Returns the number of devices. */

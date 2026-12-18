@@ -7,7 +7,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,8 +88,26 @@ private fun App(vm: AppViewModel) {
     }
 
     val test by vm.connectionTest.collectAsStateWithLifecycle()
+    val discovery by vm.discovery.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val message by vm.message.collectAsStateWithLifecycle()
+    LaunchedEffect(message) {
+        // Clear only after showing: clearing changes the key and would cancel this effect.
+        message?.let {
+            snackbar.showSnackbar(it)
+            vm.message.value = null
+        }
+    }
     if (config.connection == null) {
-        ConnectionScreen(null, test, onConnect = { url, key -> withLocalNetwork { vm.connect(url, key) {} } }, onBack = null)
+        ConnectionScreen(
+            currentUrl = null,
+            currentKey = null,
+            test = test,
+            discovery = discovery,
+            onSearch = { withLocalNetwork { vm.discoverHomeys() } },
+            onConnect = { url, key -> withLocalNetwork { vm.connect(url, key) {} } },
+            onBack = null,
+        )
         return
     }
 
@@ -98,10 +118,14 @@ private fun App(vm: AppViewModel) {
             onAddPanel = { name -> vm.addPanel(name) { go(Screen.PanelDetail(it)) } },
             onEditConnection = { go(Screen.Connection) },
             onAllowLocalNetwork = if (hasLocalNetwork) null else ({ withLocalNetwork {} }),
+            snackbarHost = snackbar,
         )
         Screen.Connection -> ConnectionScreen(
             currentUrl = config.connection.baseUrl,
+            currentKey = remember { vm.savedApiKey() },
             test = test,
+            discovery = discovery,
+            onSearch = { withLocalNetwork { vm.discoverHomeys() } },
             onConnect = { url, key -> withLocalNetwork { vm.connect(url, key) { back() } } },
             onBack = { back() },
         )

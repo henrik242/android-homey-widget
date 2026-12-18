@@ -14,6 +14,8 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,10 +36,12 @@ fun PanelsScreen(
     onAddPanel: (String) -> Unit,
     onEditConnection: () -> Unit,
     onAllowLocalNetwork: (() -> Unit)?,
+    snackbarHost: SnackbarHostState,
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
     Scaffold(
-        topBar = { AppBar("Homey Widget", actions = { IconAction(R.drawable.ic_settings, "Connection", onEditConnection) }) },
+        topBar = { AppBar("Homey Widget") { IconAction(R.drawable.ic_settings, "Connection", onEditConnection) } },
+        snackbarHost = { SnackbarHost(snackbarHost) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { adding = true },
