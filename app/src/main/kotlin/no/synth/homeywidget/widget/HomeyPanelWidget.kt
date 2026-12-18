@@ -155,6 +155,13 @@ private val TileWidth = 72.dp
 private val TileHeight = 72.dp
 private const val SliderSegments = 10
 
+/** Segment [i] of [count] (1-based) sets an even step from 0 to 1, so the first one is 0%. */
+internal fun segmentLevel(i: Int, count: Int): Double = (i - 1).toDouble() / (count - 1)
+
+/** Segments to fill for [level] (0..1): the nearest segment and all below it. Null (off or unknown) fills none. */
+internal fun filledSegments(level: Double?, count: Int): Int =
+    if (level == null) 0 else kotlin.math.round(level * (count - 1)).toInt() + 1
+
 @Composable
 private fun PanelGrid(panel: Panel, snapshot: HomeySnapshot) {
     val size = LocalSize.current
@@ -254,8 +261,7 @@ private fun SliderRow(tile: Tile, action: TileAction.Slider, snapshot: HomeySnap
         "volume_mute" -> powerValue?.not()
         else -> null
     }
-    val level = if (active == false) 0.0 else levelFraction(state) ?: 0.0
-    val filled = kotlin.math.round(level * segments).toInt()
+    val filled = filledSegments(if (active == false) null else levelFraction(state), segments)
     val colors = tileColors(tile.id in snapshot.failedTiles, active)
     val busy = tile.id in snapshot.busyTiles
     val text = when {
@@ -288,7 +294,7 @@ private fun SliderRow(tile: Tile, action: TileAction.Slider, snapshot: HomeySnap
                         modifier = GlanceModifier.defaultWeight().height(40.dp).padding(horizontal = 1.dp, vertical = 4.dp)
                             .clickable(
                                 actionRunCallback<SetLevelCallback>(
-                                    actionParametersOf(TileIdKey to tile.id, LevelKey to i.toDouble() / segments)
+                                    actionParametersOf(TileIdKey to tile.id, LevelKey to segmentLevel(i, segments))
                                 )
                             ),
                     ) {

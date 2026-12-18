@@ -41,8 +41,8 @@ suspend fun HomeyClient.run(action: TileAction): List<CapabilityChange> = when (
 suspend fun HomeyClient.setLevel(action: TileAction.Slider, state: CapabilityState?, fraction: Double): List<CapabilityChange> {
     val value = levelValue(state, fraction)
     val changes = set(action.deviceId, action.capabilityId, JsonPrimitive(value))
-    // Homey turns a light on when its dim level is set.
-    return if (action.capabilityId == "dim" && value > 0) changes + CapabilityChange(action.deviceId, "onoff", JsonPrimitive(true))
+    // Homey turns a light on when its dim level is set above 0, and off at 0.
+    return if (action.capabilityId == "dim") changes + CapabilityChange(action.deviceId, "onoff", JsonPrimitive(value > 0))
     else changes
 }
 

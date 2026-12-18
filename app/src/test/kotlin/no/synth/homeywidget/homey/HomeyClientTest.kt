@@ -120,6 +120,14 @@ class HomeyClientTest {
     }
 
     @Test
+    fun dimZeroMarksLightOff() = runTest {
+        val dim = CapabilityState(type = "number", min = 0.0, max = 1.0)
+        val set = client().setLevel(TileAction.Slider("lamp1", "dim"), dim, 0.0)
+        assertEquals("""{"value":0.0}""", requests.single().second)
+        assertEquals(CapabilityChange("lamp1", "onoff", JsonPrimitive(false)), set.last())
+    }
+
+    @Test
     fun listsFlowsSorted() = runTest {
         assertEquals(listOf("away mode", "Movie night"), client().flows().map { it.name })
     }

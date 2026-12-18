@@ -17,4 +17,17 @@ class LayoutRowsTest {
         val rows = layoutRows(tiles, columns = 3).map { row -> row.map { it.id } }
         assertEquals(listOf(listOf("a", "b"), listOf("s"), listOf("c", "d", "e"), listOf("f")), rows)
     }
+
+    @Test
+    fun segmentsGoEvenlyFromZero() {
+        assertEquals(listOf(0.0, 0.5, 1.0), (1..3).map { segmentLevel(it, 3) })
+        assertEquals(0.0, segmentLevel(1, 10), 0.0)
+        assertEquals(1.0, segmentLevel(10, 10), 0.0)
+    }
+
+    @Test
+    fun fillMatchesTheSegmentThatSetTheLevel() {
+        (1..10).forEach { i -> assertEquals(i, filledSegments(segmentLevel(i, 10), 10)) }
+        assertEquals(0, filledSegments(null, 10))
+    }
 }
