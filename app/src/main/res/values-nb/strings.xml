@@ -171,6 +171,7 @@
     <string name="settings">Innstillinger</string>
     <string name="language">Språk</string>
     <string name="language_system">Telefonens</string>
+    <string name="version">Versjon %1$s</string>
     <string name="homey_connection">Tilkobling til Homey</string>
     <string name="try_demo">Prøv uten Homey</string>
     <string name="demo_explanation">Har du ingen Homey for hånden? Prøv appen og widgeten med oppdiktede enheter. Ingenting sendes noe sted.</string>

@@ -40,9 +40,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import no.synth.homeywidget.BuildConfig
 import no.synth.homeywidget.R
 import no.synth.homeywidget.data.DiscoveredHomey
 import no.synth.homeywidget.homey.HomeyClient
@@ -148,6 +150,15 @@ fun ConnectionScreen(
                 OutlinedButton(onClick = onDemo, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.try_demo))
                 }
+            }
+            if (settings) {
+                Text(
+                    stringResource(R.string.version, BuildConfig.VERSION_NAME),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
     }

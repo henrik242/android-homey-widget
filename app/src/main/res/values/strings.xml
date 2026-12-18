@@ -185,6 +185,7 @@
     <string name="language_system">Phone</string>
     <string name="language_english" translatable="false">English</string>
     <string name="language_norwegian" translatable="false">Norsk</string>
+    <string name="version">Version %1$s</string>
     <string name="homey_connection">Homey connection</string>
 
     <!-- Demo -->
