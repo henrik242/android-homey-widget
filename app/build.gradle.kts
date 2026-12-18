@@ -1,4 +1,3 @@
-import java.time.LocalDate
 import java.util.Properties
 
 plugins {
@@ -11,6 +10,12 @@ val gitCommitCount = providers.exec {
     commandLine("git", "rev-list", "--count", "HEAD")
     isIgnoreExitValue = true
 }.standardOutput.asText.map { it.trim().ifEmpty { "1" } }.orElse("1")
+
+// The commit date, not today: two builds of one commit get the same version name.
+val gitCommitDate = providers.exec {
+    commandLine("git", "log", "-1", "--format=%cs")
+    isIgnoreExitValue = true
+}.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }.orElse("unknown")
 
 val gitShortSha = providers.exec {
     commandLine("git", "rev-parse", "--short", "HEAD")
@@ -51,7 +56,15 @@ android {
             val password = setting("SIGNING_STORE_PASSWORD")
             val alias = setting("SIGNING_KEY_ALIAS")
             val aliasPassword = setting("SIGNING_KEY_PASSWORD")
-            if (store?.exists() == true && !password.isNullOrBlank() && !alias.isNullOrBlank() && !aliasPassword.isNullOrBlank()) {
+            val complete = store?.exists() == true && !password.isNullOrBlank() && !alias.isNullOrBlank() &&
+                !aliasPassword.isNullOrBlank()
+            // In CI a release must be signed: an unsigned bundle would only fail later, at the Play upload.
+            val releaseTask = gradle.startParameter.taskNames.any { "Release" in it }
+            check(complete || System.getenv("CI") == null || !releaseTask) {
+                "Release signing is incomplete: set SIGNING_STORE_FILE, SIGNING_STORE_PASSWORD, " +
+                    "SIGNING_KEY_ALIAS and SIGNING_KEY_PASSWORD"
+            }
+            if (complete) {
                 storeFile = store
                 storePassword = password
                 keyAlias = alias
@@ -67,7 +80,7 @@ android {
 
         val commitCount = gitCommitCount.get()
         versionCode = commitCount.toIntOrNull() ?: 1
-        versionName = "$commitCount.${gitShortSha.get()} ${LocalDate.now()}"
+        versionName = "$commitCount.${gitShortSha.get()} ${gitCommitDate.get()}"
     }
 
     buildTypes {

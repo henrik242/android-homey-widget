@@ -31,8 +31,10 @@ concurrency:
 jobs:
   # Tests run in parallel with the release build; deploy waits for both.
   test:
+    # versionCode is the commit count, so only main may release: another branch could reuse
+    # or lower a code that Play already has.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment: production
 
     steps:
     - name: Checkout code
@@ -64,6 +66,7 @@ jobs:
         retention-days: 14
 
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     outputs:
@@ -81,6 +84,11 @@ jobs:
       run: |
         VERSION_TAG="v$(git rev-list --count HEAD)"
         SHORT_SHA=$(git rev-parse --short HEAD)
+        # A released commit has its tag. Its versionCode is used, and Play refuses it again.
+        if git rev-parse -q --verify "refs/tags/$VERSION_TAG" > /dev/null; then
+          echo "::error::$VERSION_TAG already exists. Make a new commit to release again."
+          exit 1
+        fi
         echo "tag=$VERSION_TAG" >> "$GITHUB_OUTPUT"
         echo "Version tag: $VERSION_TAG ($SHORT_SHA)"
         echo "### Android release $VERSION_TAG" >> "$GITHUB_STEP_SUMMARY"
@@ -210,17 +218,12 @@ jobs:
       run: |
         VERSION_TAG="${{ needs.build.outputs.tag }}"
         echo "Tagging $VERSION_TAG"
-        git tag "$VERSION_TAG" 2>/dev/null || true
-        git push origin "$VERSION_TAG" 2>/dev/null || true
-        if gh release view "$VERSION_TAG" &>/dev/null; then
-          gh release upload "$VERSION_TAG" app/build/outputs/bundle/release/app-release.aab --clobber
-        else
-          gh release create "$VERSION_TAG" \
-            --target "$(git rev-parse HEAD)" \
-            --title "$VERSION_TAG" \
-            --notes "Release $VERSION_TAG" \
-            app/build/outputs/bundle/release/app-release.aab
-        fi
+        # gh creates the tag on the released commit.
+        gh release create "$VERSION_TAG" \
+          --target "$(git rev-parse HEAD)" \
+          --title "$VERSION_TAG" \
+          --notes "Release $VERSION_TAG" \
+          app/build/outputs/bundle/release/app-release.aab
 
     - name: Cleanup secrets
       if: always()
