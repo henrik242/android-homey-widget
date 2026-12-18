@@ -3,8 +3,6 @@ package no.synth.homeywidget.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
-import android.os.Process
-import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -52,6 +50,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import no.synth.homeywidget.MainActivity
 import no.synth.homeywidget.R
@@ -405,9 +404,20 @@ private suspend fun tileFor(context: Context, glanceId: GlanceId, parameters: Ac
     return config.panel(config.widgetPanels[widgetId])?.tiles?.firstOrNull { it.id == tileId }
 }
 
+/**
+ * Runs a tap in the app scope and waits for it only as long as a broadcast may take. A slow Homey
+ * or a long repeat then finishes in the background instead of being stopped part-way.
+ */
+private suspend fun runTap(context: Context, block: suspend (onShown: suspend () -> Unit) -> Unit) {
+    val job = context.app.appScope.launch { block { HomeyPanelWidget().updateAll(context) } }
+    withTimeoutOrNull(TAP_WAIT_MS) { job.join() }
+}
+
+/** Under the 10 s a foreground broadcast receiver may run. */
+private const val TAP_WAIT_MS = 8_000L
+
 class RunTileCallback : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        Timber.d("Tap received, process up %d ms", SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime())
         val tile = tileFor(context, glanceId, parameters) ?: return
         val rocker = tile.action as? TileAction.Rocker
         val action = when (parameters[SideKey]) {
@@ -415,18 +425,15 @@ class RunTileCallback : ActionCallback {
             "up" -> rocker?.up
             else -> null
         } ?: tile.action
-        context.app.homey.run(tile, action) { HomeyPanelWidget().updateAll(context) }
-        HomeyPanelWidget().updateAll(context)
+        runTap(context) { onShown -> context.app.homey.run(tile, action, onShown) }
     }
 }
 
 class SetLevelCallback : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        Timber.d("Level tap received, process up %d ms", SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime())
         val tile = tileFor(context, glanceId, parameters) ?: return
         val level = parameters[LevelKey] ?: return
-        context.app.homey.setLevel(tile, level) { HomeyPanelWidget().updateAll(context) }
-        HomeyPanelWidget().updateAll(context)
+        runTap(context) { onShown -> context.app.homey.setLevel(tile, level, onShown) }
     }
 }
 

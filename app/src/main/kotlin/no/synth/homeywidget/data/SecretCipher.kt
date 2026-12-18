@@ -17,6 +17,8 @@ interface SecretCipher {
 /** AES-GCM with a key that never leaves the Android Keystore. */
 class KeystoreSecretCipher(private val alias: String = "homey-api-key") : SecretCipher {
 
+    // Synchronized so that two first uses cannot make two keys.
+    @Synchronized
     private fun key(): SecretKey {
         val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         (store.getKey(alias, null) as? SecretKey)?.let { return it }

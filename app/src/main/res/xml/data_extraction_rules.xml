@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The API key is encrypted with a Keystore key that does not move to a new device. -->
+<!--
+    No cloud backup. A device transfer keeps the panels; the API key is encrypted with a Keystore
+    key that stays on the old device, so the app asks for it again.
+-->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="." />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="file" path="." />
+        <include domain="file" path="datastore/config.json" />
     </device-transfer>
 </data-extraction-rules>

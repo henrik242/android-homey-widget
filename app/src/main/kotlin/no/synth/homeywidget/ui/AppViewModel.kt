@@ -1,5 +1,7 @@
 package no.synth.homeywidget.ui
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -21,6 +23,7 @@ import no.synth.homeywidget.model.AppConfig
 import no.synth.homeywidget.model.Panel
 import no.synth.homeywidget.model.Tile
 import no.synth.homeywidget.widget.HomeyPanelWidget
+import no.synth.homeywidget.widget.HomeyWidgetReceiver
 
 private const val DISCOVERY_MS = 10_000L
 
@@ -85,8 +88,10 @@ class AppViewModel(private val app: HomeyWidgetApplication) : ViewModel() {
                 val host = HomeyClient.normalizeBaseUrl(baseUrl).substringAfter("://")
                 message.value = "Connected to $host. $count device${if (count == 1) "" else "s"} found."
                 connectionTest.value = ConnectionTest.Idle
-                refreshWidgets()
+                HomeyPanelWidget().updateAll(app)
                 onDone()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 connectionTest.value = ConnectionTest.Failed(e.message ?: e.javaClass.simpleName)
             }
@@ -146,10 +151,24 @@ class AppViewModel(private val app: HomeyWidgetApplication) : ViewModel() {
     private fun edit(transform: (AppConfig) -> AppConfig, onDone: () -> Unit = {}) {
         viewModelScope.launch {
             app.configStore.update(transform)
-            refreshWidgets()
+            HomeyPanelWidget().updateAll(app)
             onDone()
         }
     }
 
-    private suspend fun refreshWidgets() = HomeyPanelWidget().updateAll(app)
+    fun refreshWidgets() {
+        viewModelScope.launch { HomeyPanelWidget().updateAll(app) }
+    }
+
+    init {
+        // A widget removed while the app was not running can leave its entry behind.
+        viewModelScope.launch {
+            val live = AppWidgetManager.getInstance(app)
+                .getAppWidgetIds(ComponentName(app, HomeyWidgetReceiver::class.java)).toSet()
+            app.configStore.update { config ->
+                val kept = config.widgetPanels.filterKeys { it in live }
+                if (kept.size == config.widgetPanels.size) config else config.copy(widgetPanels = kept)
+            }
+        }
+    }
 }

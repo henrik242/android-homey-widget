@@ -69,7 +69,7 @@ class MainActivity : ComponentActivity() {
         fun editPanelIntent(context: Context, panelId: String): Intent =
             Intent(context, MainActivity::class.java)
                 .putExtra(EXTRA_PANEL_ID, panelId)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 }
 
@@ -87,19 +87,27 @@ private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
     LaunchedEffect(panelToOpen) {
         val id = panelToOpen ?: return@LaunchedEffect
         openPanel.value = null
-        if (config.panel(id) != null) stackJson = Json.encodeToString(listOf(Screen.Panels, Screen.PanelDetail(id)))
+        // Keep an open editor for the same panel, so that unsaved changes are not lost.
+        val editing = stack.any { it is Screen.PanelDetail && it.panelId == id }
+        if (config.panel(id) != null && !editing) {
+            stackJson = Json.encodeToString(listOf(Screen.Panels, Screen.PanelDetail(id)))
+        }
     }
 
     val context = LocalContext.current
     var hasLocalNetwork by remember { mutableStateOf(context.hasLocalNetworkAccess()) }
     LifecycleResumeEffect(Unit) {
-        hasLocalNetwork = context.hasLocalNetworkAccess()
+        val now = context.hasLocalNetworkAccess()
+        // Granted or revoked in the system settings: the widgets show it too.
+        if (now != hasLocalNetwork) vm.refreshWidgets()
+        hasLocalNetwork = now
         onPauseOrDispose {}
     }
     var afterGrant by remember { mutableStateOf<(() -> Unit)?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         hasLocalNetwork = granted
         if (granted) {
+            vm.refreshWidgets()
             afterGrant?.invoke()
         } else {
             vm.connectionTest.value = ConnectionTest.Failed("The app needs local network access to reach the Homey.")

@@ -13,7 +13,7 @@ import timber.log.Timber
 class HomeyWidgetApplication : Application() {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val configStore by lazy { ConfigStore.create(this) }
-    val homey by lazy { HomeyRepository(configStore, KeystoreSecretCipher()) }
+    val homey by lazy { HomeyRepository(configStore, KeystoreSecretCipher(), appScope) }
     val discovery by lazy { HomeyDiscovery(this) }
 
     override fun onCreate() {

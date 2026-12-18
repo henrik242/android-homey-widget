@@ -2,6 +2,7 @@ package no.synth.homeywidget.data
 
 import androidx.datastore.core.DataStoreFactory
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
@@ -9,9 +10,16 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import java.io.File
+import java.net.SocketTimeoutException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
@@ -23,6 +31,8 @@ import no.synth.homeywidget.model.Tile
 import no.synth.homeywidget.model.TileAction
 import no.synth.homeywidget.model.TileIcon
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -31,10 +41,17 @@ import org.junit.rules.TemporaryFolder
 class HomeyRepositoryTest {
     @get:Rule val tmp = TemporaryFolder()
 
-    private object PlainCipher : SecretCipher {
+    private var cipherBroken = false
+    private val cipher = object : SecretCipher {
         override fun encrypt(plain: String) = "enc:$plain"
-        override fun decrypt(encrypted: String) = encrypted.removePrefix("enc:")
+        override fun decrypt(encrypted: String): String {
+            if (cipherBroken) throw java.security.GeneralSecurityException("Keystore reset")
+            return encrypted.removePrefix("enc:")
+        }
     }
+
+    private var timeoutPut = false
+    private var holdList: CompletableDeferred<Unit>? = null
 
     private var failPut = false
     private var holdPut: CompletableDeferred<Unit>? = null
@@ -48,19 +65,25 @@ class HomeyRepositoryTest {
             DataStoreFactory.create(AppConfigSerializer, scope = backgroundScope) { File(tmp.root, "config.json") }
         )
         val json = headersOf(HttpHeaders.ContentType, "application/json")
-        val repo = HomeyRepository(store, PlainCipher, clock = { now }, engineFactory = {
-            MockEngine { req ->
+        val repo = HomeyRepository(store, cipher, backgroundScope, clock = { now }, engineFactory = {
+            // On the test dispatcher, so that runCurrent and advanceTimeBy also cover the HTTP calls.
+            MockEngine(MockEngineConfig().apply { dispatcher = StandardTestDispatcher(testScheduler) }.apply { addHandler { req ->
                 requests += req
                 when {
                     req.method == HttpMethod.Put -> {
                         holdPut?.await()
+                        if (timeoutPut) throw SocketTimeoutException("slow radio")
                         if (failPut) respond("", HttpStatusCode.InternalServerError) else respond("null", HttpStatusCode.OK, json)
                     }
+                    req.method == HttpMethod.Post -> respond("{}", HttpStatusCode.OK, json)
                     req.url.encodedPath != "/api/manager/devices/device/" ->
                         respond(deviceJson(req.url.encodedPath.substringAfterLast('/')), HttpStatusCode.OK, json)
-                    else -> respond(DEVICES_JSON, HttpStatusCode.OK, json)
+                    else -> {
+                        holdList?.await()
+                        respond(DEVICES_JSON, HttpStatusCode.OK, json)
+                    }
                 }
-            }
+            } })
         })
         return store to repo
     }
@@ -175,5 +198,84 @@ class HomeyRepositoryTest {
         assertEquals(false, repo.onoff())
         holdPut?.complete(Unit)
         job.join()
+    }
+
+    @Test
+    fun unreadableKeyIsAnErrorNotACrash() = runTest {
+        val (_, repo) = repository()
+        repo.saveConnection("10.0.0.2", "k")
+        cipherBroken = true
+        repo.refresh()
+        assertEquals(HomeyRepository.KEY_UNREADABLE, repo.snapshot.value.error)
+        repo.run(lampToggle)
+        assertEquals(setOf("t"), repo.snapshot.value.failedTiles)
+    }
+
+    @Test
+    fun refreshStartedBeforeATapDoesNotUndoIt() = runTest {
+        val (_, repo) = repository()
+        repo.saveConnection("10.0.0.2", "k")
+        repo.refresh()
+        holdList = CompletableDeferred()
+        now += 60_000
+        val refresh = launch { repo.refresh() }
+        runCurrent()
+        // The fresh-state rule does not apply, so the tap reads the device on its own.
+        repo.run(lampToggle)
+        holdList?.complete(Unit)
+        refresh.join()
+        assertEquals(false, repo.onoff())
+    }
+
+    @Test
+    fun timeoutKeepsExpectedStateAndReadsBack() = runTest {
+        val (_, repo) = repository()
+        repo.saveConnection("10.0.0.2", "k")
+        repo.refresh()
+        timeoutPut = true
+        requests.clear()
+        repo.run(lampToggle)
+        assertEquals(false, repo.onoff())
+        assertTrue(repo.snapshot.value.failedTiles.isEmpty())
+        runCurrent()
+        assertEquals(HttpMethod.Get, requests.last().method)
+    }
+
+    @Test
+    fun failureClearsAfterAWhile() = runTest {
+        val (_, repo) = repository()
+        repo.saveConnection("10.0.0.2", "k")
+        repo.refresh()
+        failPut = true
+        repo.run(lampToggle)
+        assertNotNull(repo.snapshot.value.failure)
+        advanceTimeBy(10_001)
+        assertTrue(repo.snapshot.value.failedTiles.isEmpty())
+        assertNull(repo.snapshot.value.failure)
+    }
+
+    @Test
+    fun flowTapRefreshesAfterward() = runTest {
+        val (_, repo) = repository()
+        repo.saveConnection("10.0.0.2", "k")
+        repo.run(Tile("f", "Kino", TileIcon.FLOW, TileAction.Flow("flow1", advanced = false)))
+        assertEquals(listOf(HttpMethod.Post), requests.map { it.method })
+        advanceTimeBy(1_501)
+        // The config read runs on a real IO thread, so wait for the refresh in real time.
+        withContext(Dispatchers.Default) { withTimeout(5_000) { repo.snapshot.first { it.updatedAt > 0 } } }
+        assertEquals("/api/manager/devices/device/", requests.last().url.encodedPath)
+    }
+
+    @Test
+    fun unknownTileTypeDropsOnlyThatTile() {
+        val text = """{"panels":[{"id":"p","name":"x","tiles":[""" +
+            """{"id":"a","label":"A","icon":"LIGHT","action":{"type":"toggle","deviceId":"d","capabilityId":"onoff"}},""" +
+            """{"id":"b","label":"B","icon":"LIGHT","action":{"type":"future","deviceId":"d"}},""" +
+            """{"id":"c","label":"C","icon":"NEW_ICON","action":{"type":"toggle","deviceId":"d","capabilityId":"onoff"}}""" +
+            """]}],"widgetPanels":{"7":"p"}}"""
+        val config = AppConfigSerializer.decode(text)
+        assertEquals(listOf("a"), config?.panels?.single()?.tiles?.map { it.id })
+        assertEquals(mapOf(7 to "p"), config?.widgetPanels)
+        assertNull(AppConfigSerializer.decode("not json"))
     }
 }
