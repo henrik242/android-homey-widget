@@ -19,8 +19,6 @@
     <string name="widget_no_connection">Åpne appen for å koble til Homey</string>
     <string name="widget_choose_panel">Trykk for å velge et panel</string>
     <string name="widget_empty_panel">%1$s har ingen knapper ennå. Trykk for å legge til.</string>
-    <string name="widget_edit">Rediger panel</string>
-    <string name="widget_refresh">Oppdater</string>
     <string name="tile_state_on">på</string>
     <string name="tile_state_off">av</string>
     <string name="tile_state_locked">låst</string>

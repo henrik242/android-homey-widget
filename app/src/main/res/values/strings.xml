@@ -20,8 +20,6 @@
     <string name="widget_no_connection">Open the app to connect to your Homey</string>
     <string name="widget_choose_panel">Tap to choose a panel</string>
     <string name="widget_empty_panel">%1$s has no buttons yet. Tap to add some.</string>
-    <string name="widget_edit">Edit panel</string>
-    <string name="widget_refresh">Refresh</string>
     <string name="tile_state_on">on</string>
     <string name="tile_state_off">off</string>
     <string name="tile_state_locked">locked</string>

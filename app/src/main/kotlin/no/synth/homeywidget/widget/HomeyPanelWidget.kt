@@ -51,7 +51,6 @@ import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
-import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
@@ -75,7 +74,6 @@ import no.synth.homeywidget.model.Tile
 import no.synth.homeywidget.model.TileAction
 import no.synth.homeywidget.model.deviceCapability
 import no.synth.homeywidget.model.drawable
-import no.synth.homeywidget.ui.shortText
 
 class HomeyPanelWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
@@ -109,7 +107,7 @@ class HomeyPanelWidget : GlanceAppWidget() {
         provideContent {
             GlanceTheme {
                 WidgetFrame {
-                    PanelGrid(PreviewSamples.panel(context), PreviewSamples.snapshot(context), interactive = false)
+                    PanelGrid(PreviewSamples.panel(context), PreviewSamples.snapshot(context))
                 }
             }
         }
@@ -178,16 +176,9 @@ private fun Message(text: String, onClick: Action) {
 }
 
 @Composable
-private fun PanelGrid(
-    panel: Panel,
-    snapshot: HomeySnapshot,
-    interactive: Boolean = true,
-) {
+private fun PanelGrid(panel: Panel, snapshot: HomeySnapshot) {
     val context = LocalContext.current
     val size = LocalSize.current
-    val problem = (snapshot.failure ?: snapshot.error)?.shortText(context)
-    // The header shows only for a problem, so the tiles get all the room.
-    val showHeader = size.height >= 140.dp && problem != null
     val inner = size.width
     val columns = (inner / TileWidth).toInt().coerceAtLeast(1)
     val cell = (inner - TileGap * (columns - 1)) / columns
@@ -196,35 +187,6 @@ private fun PanelGrid(
     val rows = layoutRows(panel.tiles, columns)
     // A small gap on top keeps the top row clear of the corners the launcher clips.
     Column(modifier = GlanceModifier.fillMaxSize().padding(top = TileGap)) {
-        if (showHeader) Box(GlanceModifier.fillMaxWidth().padding(bottom = TileGap)) {
-            // The header gets its own background to stay readable on the wallpaper.
-            Row(
-                modifier = GlanceModifier.fillMaxWidth().background(GlanceTheme.colors.widgetBackground)
-                    .cornerRadius(16.dp).padding(start = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = problem?.let { "${panel.name} - $it" } ?: panel.name,
-                    modifier = GlanceModifier.defaultWeight(),
-                    style = TextStyle(
-                        color = if (problem != null) GlanceTheme.colors.error else GlanceTheme.colors.onSurface,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    maxLines = 1,
-                )
-                if (interactive) {
-                    HeaderButton(
-                        R.drawable.ic_edit, context.getString(R.string.widget_edit),
-                        actionStartActivity(MainActivity.editPanelIntent(context, panel.id)),
-                    )
-                    HeaderButton(
-                        R.drawable.ic_refresh, context.getString(R.string.widget_refresh),
-                        actionRunCallback<RefreshCallback>(),
-                    )
-                }
-            }
-        }
         LazyColumn(modifier = GlanceModifier.defaultWeight()) {
             items(rows, itemId = ::rowId) { row ->
                 // Glance has only equal weights, so tiles get explicit widths in grid cells.
@@ -246,21 +208,8 @@ private fun PanelGrid(
     }
 }
 
-/** A header icon with a 40dp touch target. */
-@Composable
-private fun HeaderButton(@DrawableRes icon: Int, description: String, onClick: Action) {
-    Box(
-        modifier = GlanceModifier.size(40.dp).clickable(onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(
-            provider = ImageProvider(icon),
-            contentDescription = description,
-            colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
-            modifier = GlanceModifier.size(20.dp),
-        )
-    }
-}
+/** Red for a tap that failed, and for all tiles while the Homey cannot be reached. */
+private fun HomeySnapshot.failed(tile: Tile): Boolean = tile.id in failedTiles || error != null
 
 private data class TileColors(val background: ColorProvider, val content: ColorProvider)
 
@@ -296,7 +245,7 @@ private fun TileButton(tile: Tile, snapshot: HomeySnapshot, height: Dp) {
         else -> null
     }
     val busy = tile.id in snapshot.busyTiles
-    val failed = tile.id in snapshot.failedTiles
+    val failed = snapshot.failed(tile)
     val available = tile.action.deviceCapability?.let { snapshot.devices[it.first]?.available } != false
     val colors = tileColors(failed, active, available)
     val value = state?.takeIf { tile.action is TileAction.Step }?.let(::formatValue)
@@ -343,11 +292,13 @@ private fun WideTile(
     onLabel: Action?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val failed = tile.id in snapshot.failedTiles
+    val failed = snapshot.failed(tile)
     val busy = tile.id in snapshot.busyTiles
     Box(modifier = GlanceModifier.fillMaxWidth()) {
         Column(
-            modifier = GlanceModifier.fillMaxWidth().background(GlanceTheme.colors.secondaryContainer).cornerRadius(16.dp)
+            modifier = GlanceModifier.fillMaxWidth()
+                .background(if (failed) GlanceTheme.colors.errorContainer else GlanceTheme.colors.secondaryContainer)
+                .cornerRadius(16.dp)
                 .padding(6.dp),
         ) {
             val label = GlanceModifier.fillMaxWidth().padding(horizontal = 2.dp)
@@ -356,7 +307,7 @@ private fun WideTile(
                 maxLines = 1,
                 modifier = if (onLabel != null) label.clickable(onLabel) else label,
                 style = TextStyle(
-                    color = if (failed) GlanceTheme.colors.error else GlanceTheme.colors.onSecondaryContainer,
+                    color = if (failed) GlanceTheme.colors.onErrorContainer else GlanceTheme.colors.onSecondaryContainer,
                     fontSize = 13.sp,
                 ),
             )
@@ -476,12 +427,5 @@ class SetLevelCallback : ActionCallback {
         val tile = tileFor(context, glanceId, parameters) ?: return
         val level = parameters[LevelKey] ?: return
         runTap(context) { onShown -> context.app.homey.setLevel(tile, level, onShown) }
-    }
-}
-
-class RefreshCallback : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        context.app.homey.refresh()
-        HomeyPanelWidget().updateAll(context)
     }
 }
