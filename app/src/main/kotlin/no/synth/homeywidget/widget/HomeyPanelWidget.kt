@@ -153,6 +153,7 @@ internal fun layoutRows(tiles: List<Tile>, columns: Int): List<List<Tile>> {
 
 private val TileWidth = 72.dp
 private val TileHeight = 72.dp
+private const val SliderSegments = 10
 
 @Composable
 private fun PanelGrid(panel: Panel, snapshot: HomeySnapshot) {
@@ -184,7 +185,7 @@ private fun PanelGrid(panel: Panel, snapshot: HomeySnapshot) {
             items(rows, itemId = { row -> row.first().id.hashCode().toLong() }) { row ->
                 val only = row.singleOrNull()
                 if (only != null && only.action is TileAction.Slider) {
-                    SliderRow(only, only.action, snapshot, segments = (columns * 2).coerceIn(4, 10))
+                    SliderRow(only, only.action, snapshot)
                 } else {
                     Row(modifier = GlanceModifier.fillMaxWidth()) {
                         row.forEach { tile -> Box(GlanceModifier.defaultWeight()) { TileButton(tile, snapshot) } }
@@ -239,9 +240,10 @@ private fun TileButton(tile: Tile, snapshot: HomeySnapshot) {
     }
 }
 
-/** Power button, label with level, and a bar of [segments] tappable level steps. */
+/** Label with level on top (tap toggles power), a full-width bar of tappable 10% steps below. */
 @Composable
-private fun SliderRow(tile: Tile, action: TileAction.Slider, snapshot: HomeySnapshot, segments: Int) {
+private fun SliderRow(tile: Tile, action: TileAction.Slider, snapshot: HomeySnapshot) {
+    val segments = SliderSegments
     val device = snapshot.devices[action.deviceId]
     val state = device?.capabilitiesObj?.get(action.capabilityId)
     val power = device?.let(::powerCapability)
@@ -262,45 +264,39 @@ private fun SliderRow(tile: Tile, action: TileAction.Slider, snapshot: HomeySnap
         else -> tile.label
     }
 
-    Box(modifier = GlanceModifier.fillMaxWidth().height(TileHeight).padding(3.dp)) {
-        Row(
-            modifier = GlanceModifier.fillMaxSize().background(GlanceTheme.colors.secondaryContainer).cornerRadius(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    Box(modifier = GlanceModifier.fillMaxWidth().padding(3.dp)) {
+        Column(
+            modifier = GlanceModifier.fillMaxWidth().background(GlanceTheme.colors.secondaryContainer).cornerRadius(16.dp)
+                .padding(6.dp),
         ) {
-            Box(
-                modifier = GlanceModifier.size(TileHeight - 6.dp).background(colors.background).cornerRadius(16.dp)
+            // The label is the power button.
+            Text(
+                text = text,
+                maxLines = 1,
+                modifier = GlanceModifier.fillMaxWidth().padding(horizontal = 2.dp)
                     .clickable(actionRunCallback<RunTileCallback>(actionParametersOf(TileIdKey to tile.id))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    provider = ImageProvider(tile.icon.drawable(active)),
-                    contentDescription = "Power",
-                    colorFilter = ColorFilter.tint(colors.content),
-                    modifier = GlanceModifier.size(26.dp),
-                )
-            }
-            Column(modifier = GlanceModifier.defaultWeight().padding(horizontal = 8.dp)) {
-                Text(
-                    text = text,
-                    maxLines = 1,
-                    style = TextStyle(color = GlanceTheme.colors.onSecondaryContainer, fontSize = 12.sp),
-                )
-                Row(modifier = GlanceModifier.fillMaxWidth()) {
-                    for (i in 1..segments) {
-                        Box(
-                            modifier = GlanceModifier.defaultWeight().height(30.dp).padding(horizontal = 1.5.dp, vertical = 8.dp)
-                                .clickable(
-                                    actionRunCallback<SetLevelCallback>(
-                                        actionParametersOf(TileIdKey to tile.id, LevelKey to i.toDouble() / segments)
-                                    )
-                                ),
-                        ) {
-                            Spacer(
-                                GlanceModifier.fillMaxSize().cornerRadius(4.dp).background(
-                                    if (i <= filled) GlanceTheme.colors.primary else GlanceTheme.colors.surfaceVariant
+                style = TextStyle(
+                    color = if (tile.id in snapshot.failedTiles) GlanceTheme.colors.error else GlanceTheme.colors.onSecondaryContainer,
+                    fontSize = 13.sp,
+                ),
+            )
+            Spacer(GlanceModifier.height(2.dp))
+            Row(modifier = GlanceModifier.fillMaxWidth()) {
+                for (i in 1..segments) {
+                    // The full 40dp cell takes the tap; the visible bar is inset.
+                    Box(
+                        modifier = GlanceModifier.defaultWeight().height(40.dp).padding(horizontal = 1.dp, vertical = 4.dp)
+                            .clickable(
+                                actionRunCallback<SetLevelCallback>(
+                                    actionParametersOf(TileIdKey to tile.id, LevelKey to i.toDouble() / segments)
                                 )
+                            ),
+                    ) {
+                        Spacer(
+                            GlanceModifier.fillMaxSize().cornerRadius(6.dp).background(
+                                if (i <= filled) GlanceTheme.colors.primary else GlanceTheme.colors.surfaceVariant
                             )
-                        }
+                        )
                     }
                 }
             }
