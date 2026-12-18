@@ -10,9 +10,14 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
-data class DiscoveredHomey(val name: String, val address: String)
+/** [id] is the Homey's own id from the mDNS TXT record; it stays the same when the IP changes. */
+data class DiscoveredHomey(val name: String, val address: String, val id: String?)
 
 /** Finds Homeys on the LAN by their `_homey._tcp` mDNS service. */
 class HomeyDiscovery(private val context: Context) {
@@ -25,10 +30,12 @@ class HomeyDiscovery(private val context: Context) {
         val found = linkedMapOf<String, DiscoveredHomey>()
         val infoCallbacks = mutableListOf<NsdManager.ServiceInfoCallback>()
 
-        fun publish(name: String, host: InetAddress?) {
+        fun publish(info: NsdServiceInfo, host: InetAddress?) {
             val ip = (host as? Inet4Address)?.hostAddress ?: return
+            val name = info.serviceName
+            val id = info.attributes["id"]?.decodeToString()
             synchronized(found) {
-                found[name] = DiscoveredHomey(name, ip)
+                found[name] = DiscoveredHomey(name, ip, id)
                 trySend(found.values.toList())
             }
         }
@@ -37,7 +44,7 @@ class HomeyDiscovery(private val context: Context) {
             if (Build.VERSION.SDK_INT >= 34) {
                 val callback = object : NsdManager.ServiceInfoCallback {
                     override fun onServiceUpdated(serviceInfo: NsdServiceInfo) =
-                        publish(serviceInfo.serviceName, serviceInfo.hostAddresses.firstOrNull { it is Inet4Address })
+                        publish(serviceInfo, serviceInfo.hostAddresses.firstOrNull { it is Inet4Address })
                     override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) =
                         Timber.w("Resolving ${info.serviceName} failed: $errorCode")
                     override fun onServiceLost() {}
@@ -49,7 +56,7 @@ class HomeyDiscovery(private val context: Context) {
                 @Suppress("DEPRECATION")
                 nsd.resolveService(info, object : NsdManager.ResolveListener {
                     override fun onServiceResolved(serviceInfo: NsdServiceInfo) =
-                        publish(serviceInfo.serviceName, serviceInfo.host)
+                        publish(serviceInfo, serviceInfo.host)
                     override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) =
                         Timber.w("Resolving ${serviceInfo.serviceName} failed: $errorCode")
                 })
@@ -79,6 +86,11 @@ class HomeyDiscovery(private val context: Context) {
                 synchronized(infoCallbacks) { infoCallbacks.forEach { runCatching { nsd.unregisterServiceInfoCallback(it) } } }
             }
         }
+    }
+
+    /** The IP of the Homey with mDNS id [homeyId], if it answers within [timeoutMs]. */
+    suspend fun locate(homeyId: String, timeoutMs: Long = 5_000): String? = withTimeoutOrNull(timeoutMs) {
+        discover().map { list -> list.firstOrNull { it.id == homeyId } }.filterNotNull().first().address
     }
 
     private companion object {

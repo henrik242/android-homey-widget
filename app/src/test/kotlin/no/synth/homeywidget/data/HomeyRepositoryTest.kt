@@ -11,6 +11,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import java.io.File
 import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -24,6 +25,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
 import no.synth.homeywidget.homey.DEVICES_JSON
+import no.synth.homeywidget.homey.HomeyError
 import no.synth.homeywidget.homey.deviceJson
 import no.synth.homeywidget.model.AppConfig
 import no.synth.homeywidget.model.Panel
@@ -51,6 +53,9 @@ class HomeyRepositoryTest {
     }
 
     private var timeoutPut = false
+    private val unreachable = mutableSetOf<String>()
+    private var forbidZones = false
+    private var located: String? = null
     private var holdList: CompletableDeferred<Unit>? = null
 
     private var failPut = false
@@ -65,11 +70,16 @@ class HomeyRepositoryTest {
             DataStoreFactory.create(AppConfigSerializer, scope = backgroundScope) { File(tmp.root, "config.json") }
         )
         val json = headersOf(HttpHeaders.ContentType, "application/json")
-        val repo = HomeyRepository(store, cipher, backgroundScope, clock = { now }, engineFactory = {
+        val repo = HomeyRepository(store, cipher, backgroundScope, clock = { now }, locate = { located }, engineFactory = {
             // On the test dispatcher, so that runCurrent and advanceTimeBy also cover the HTTP calls.
             MockEngine(MockEngineConfig().apply { dispatcher = StandardTestDispatcher(testScheduler) }.apply { addHandler { req ->
                 requests += req
+                if (req.url.host in unreachable) throw UnknownHostException(req.url.host)
                 when {
+                    req.url.encodedPath == "/api/manager/zones/zone/" ->
+                        if (forbidZones) respond("", HttpStatusCode.Forbidden) else respond("{}", HttpStatusCode.OK, json)
+                    req.url.encodedPath.startsWith("/api/manager/flow/") && req.method == HttpMethod.Get ->
+                        respond("{}", HttpStatusCode.OK, json)
                     req.method == HttpMethod.Put -> {
                         holdPut?.await()
                         if (timeoutPut) throw SocketTimeoutException("slow radio")
@@ -206,7 +216,7 @@ class HomeyRepositoryTest {
         repo.saveConnection("10.0.0.2", "k")
         cipherBroken = true
         repo.refresh()
-        assertEquals(HomeyRepository.KEY_UNREADABLE, repo.snapshot.value.error)
+        assertEquals(HomeyError.Kind.KEY_UNREADABLE, repo.snapshot.value.error?.kind)
         repo.run(lampToggle)
         assertEquals(setOf("t"), repo.snapshot.value.failedTiles)
     }
@@ -277,5 +287,34 @@ class HomeyRepositoryTest {
         assertEquals(listOf("a"), config?.panels?.single()?.tiles?.map { it.id })
         assertEquals(mapOf(7 to "p"), config?.widgetPanels)
         assertNull(AppConfigSerializer.decode("not json"))
+    }
+
+    @Test
+    fun bareIpPrefersHttpsAndReportsMissingPermissions() = runTest {
+        val (_, repo) = repository()
+        forbidZones = true
+        val check = repo.checkConnection("10.0.0.2", "k")
+        assertEquals("https://10-0-0-2.homey.homeylocal.com", check.baseUrl)
+        assertEquals(3, check.devices)
+        assertEquals(setOf(ConnectionCheck.Permission.ZONES), check.missing)
+    }
+
+    @Test
+    fun blockedHttpsNameFallsBackToHttp() = runTest {
+        val (_, repo) = repository()
+        unreachable += "10-0-0-2.homey.homeylocal.com"
+        assertEquals("http://10.0.0.2", repo.checkConnection("10.0.0.2", "k").baseUrl)
+    }
+
+    @Test
+    fun movedHomeyIsFoundAgain() = runTest {
+        val (store, repo) = repository()
+        repo.saveConnection("http://10.0.0.2", "k", homeyId = "abc")
+        unreachable += "10.0.0.2"
+        located = "10.0.0.9"
+        repo.refresh()
+        assertEquals("http://10.0.0.9", store.current().connection?.baseUrl)
+        assertNull(repo.snapshot.value.error)
+        assertEquals(3, repo.snapshot.value.devices.size)
     }
 }

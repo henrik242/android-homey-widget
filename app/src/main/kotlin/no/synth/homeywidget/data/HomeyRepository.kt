@@ -2,8 +2,6 @@ package no.synth.homeywidget.data
 
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
-import io.ktor.client.plugins.HttpRequestTimeoutException
-import java.net.SocketTimeoutException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -17,7 +15,11 @@ import kotlinx.serialization.json.JsonElement
 import no.synth.homeywidget.homey.CapabilityChange
 import no.synth.homeywidget.homey.HomeyClient
 import no.synth.homeywidget.homey.HomeyDevice
+import no.synth.homeywidget.homey.HomeyError
 import no.synth.homeywidget.homey.HomeyException
+import no.synth.homeywidget.homey.isNetwork
+import no.synth.homeywidget.homey.toHomeyError
+import no.synth.homeywidget.homey.zoneNames
 import no.synth.homeywidget.homey.levelPlan
 import no.synth.homeywidget.homey.plan
 import no.synth.homeywidget.homey.run
@@ -31,12 +33,18 @@ import timber.log.Timber
 data class HomeySnapshot(
     val devices: Map<String, HomeyDevice> = emptyMap(),
     val updatedAt: Long = 0,
-    val error: String? = null,
+    /** Why the last refresh failed; null when Homey answered. */
+    val error: HomeyError? = null,
     val busyTiles: Set<String> = emptySet(),
     val failedTiles: Set<String> = emptySet(),
     /** Why the last tap failed, shown until the failure clears. */
-    val failure: String? = null,
+    val failure: HomeyError? = null,
 )
+
+/** The result of testing an address and key: where Homey answered, and what the key may not do. */
+data class ConnectionCheck(val baseUrl: String, val devices: Int, val missing: Set<Permission>) {
+    enum class Permission { ZONES, FLOWS }
+}
 
 class HomeyRepository(
     private val configStore: ConfigStore,
@@ -45,6 +53,8 @@ class HomeyRepository(
     private val scope: CoroutineScope,
     private val engineFactory: () -> HttpClientEngine = { OkHttp.create() },
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Finds the current IP of the Homey with this mDNS id, or null. */
+    private val locate: suspend (homeyId: String) -> String? = { null },
 ) {
     private val _snapshot = MutableStateFlow(HomeySnapshot())
     val snapshot: StateFlow<HomeySnapshot> = _snapshot
@@ -57,11 +67,13 @@ class HomeyRepository(
     /** Changes Homey confirmed, with when, so a refresh that started earlier does not undo them. */
     private val written = ArrayDeque<Pair<Long, List<CapabilityChange>>>()
     private var cached: Pair<HomeyConnection, HomeyClient>? = null
+    private var lastLocateAt = 0L
 
     @Synchronized
     private fun clientFor(connection: HomeyConnection): HomeyClient {
         cached?.let { (c, client) -> if (c == connection) return client else client.close() }
-        val key = apiKey(connection) ?: throw HomeyException(KEY_UNREADABLE)
+        val key = apiKey(connection)
+            ?: throw HomeyException("Cannot decrypt the API key", kind = HomeyError.Kind.KEY_UNREADABLE)
         return HomeyClient(connection.baseUrl, key, engineFactory()).also { cached = connection to it }
     }
 
@@ -74,31 +86,87 @@ class HomeyRepository(
     /** The client for the saved connection, or null without one. Throws if the API key cannot be read. */
     suspend fun client(): HomeyClient? = configStore.current().connection?.let(::clientFor)
 
-    /** Checks an address and key before saving them. Returns the number of devices. */
-    suspend fun testConnection(baseUrl: String, apiKey: String): Int =
-        HomeyClient(baseUrl, apiKey, engineFactory()).use { it.devices().size }
+    /**
+     * Checks an address and key before saving them. Tries each of [HomeyClient.candidateUrls] until
+     * one answers, then checks which permissions the key lacks. Throws if none answers.
+     */
+    suspend fun checkConnection(input: String, apiKey: String): ConnectionCheck {
+        var last: Exception? = null
+        for (url in HomeyClient.candidateUrls(input)) {
+            try {
+                return HomeyClient(url, apiKey, engineFactory()).use { client ->
+                    val devices = client.devices().size
+                    val missing = buildSet {
+                        if (forbidden { client.zones() }) add(ConnectionCheck.Permission.ZONES)
+                        if (forbidden { client.flows() }) add(ConnectionCheck.Permission.FLOWS)
+                    }
+                    ConnectionCheck(url, devices, missing)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!e.toHomeyError().isNetwork) throw e
+                Timber.i(e, "No answer at %s", url)
+                last = e
+            }
+        }
+        throw last ?: HomeyException("No address to try")
+    }
 
-    suspend fun saveConnection(baseUrl: String, apiKey: String) {
-        val connection = HomeyConnection(HomeyClient.normalizeBaseUrl(baseUrl), cipher.encrypt(apiKey))
+    private suspend fun forbidden(block: suspend () -> Unit): Boolean = try {
+        block()
+        false
+    } catch (e: HomeyException) {
+        if (e.kind != HomeyError.Kind.FORBIDDEN) throw e
+        true
+    }
+
+    suspend fun saveConnection(baseUrl: String, apiKey: String, homeyId: String? = null) {
+        val connection = HomeyConnection(HomeyClient.normalizeBaseUrl(baseUrl), cipher.encrypt(apiKey), homeyId)
         configStore.update { it.copy(connection = connection) }
         _snapshot.value = HomeySnapshot()
+    }
+
+    /**
+     * After a network error: looks for the Homey by its mDNS id, and saves its new address if the
+     * IP changed. True if the address changed. At most once in [LOCATE_INTERVAL_MS].
+     */
+    private suspend fun relocate(): Boolean {
+        val connection = configStore.current().connection ?: return false
+        val homeyId = connection.homeyId ?: return false
+        if (clock() - lastLocateAt < LOCATE_INTERVAL_MS) return false
+        lastLocateAt = clock()
+        val ip = locate(homeyId) ?: return false
+        val moved = HomeyClient.withAddress(connection.baseUrl, ip)
+        if (moved == connection.baseUrl) return false
+        Timber.i("Homey moved to %s", ip)
+        configStore.update { it.copy(connection = connection.copy(baseUrl = moved)) }
+        return true
     }
 
     /** Fetches all devices unless the last fetch is younger than [maxAgeMs]. */
     suspend fun refresh(maxAgeMs: Long = 0) = refreshLock.withLock {
         if (clock() - _snapshot.value.updatedAt < maxAgeMs && _snapshot.value.error == null) return@withLock
-        val startedAt = clock()
         try {
-            val client = client() ?: return@withLock
-            val devices = client.devices()
-            _snapshot.update {
-                it.copy(devices = devices, updatedAt = clock(), error = null).withChanges(newerChanges(startedAt))
-            }
+            fetchAll()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            val error = e.toHomeyError()
             Timber.w(e, "Refresh failed")
-            _snapshot.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
+            if (error.isNetwork && relocate()) {
+                runCatching { fetchAll() }.onSuccess { return@withLock }
+            }
+            _snapshot.update { it.copy(error = error) }
+        }
+    }
+
+    private suspend fun fetchAll() {
+        val startedAt = clock()
+        val client = client() ?: return
+        val devices = client.devices()
+        _snapshot.update {
+            it.copy(devices = devices, updatedAt = clock(), error = null).withChanges(newerChanges(startedAt))
         }
     }
 
@@ -168,7 +236,7 @@ class HomeyRepository(
         }
         onShown()
         try {
-            val client = client() ?: throw HomeyException(NO_CONNECTION)
+            val client = client() ?: throw HomeyException("No connection", kind = HomeyError.Kind.NO_CONNECTION)
             val changes = block(client)
             synchronized(pending) {
                 pending.remove(tile.id)
@@ -183,7 +251,7 @@ class HomeyRepository(
             throw e
         } catch (e: Exception) {
             synchronized(pending) { pending.remove(tile.id) }
-            if (e is HttpRequestTimeoutException || e is SocketTimeoutException) {
+            if (e.toHomeyError().kind == HomeyError.Kind.TIMEOUT) {
                 // A slow radio often carries out the command after Homey stops waiting, so read
                 // the result instead of undoing the expected state.
                 Timber.w(e, "Tile %s timed out", tile.label)
@@ -196,7 +264,7 @@ class HomeyRepository(
                 snap.restore(before, shown).copy(
                     busyTiles = snap.busyTiles - tile.id,
                     failedTiles = snap.failedTiles + tile.id,
-                    failure = e.message ?: e.javaClass.simpleName,
+                    failure = e.toHomeyError(),
                 )
             }
             scope.launch {
@@ -223,16 +291,13 @@ class HomeyRepository(
         val client = client() ?: return emptyList()
         val devices = client.devices()
         _snapshot.update { it.copy(devices = devices, updatedAt = clock(), error = null) }
-        val zones = runCatching { client.zones() }.getOrDefault(emptyMap())
+        // Without the zones permission every device is listed under "Other".
+        val zones = runCatching { zoneNames(client.zones()) }.getOrDefault(emptyMap())
         return devices.values
-            .map { d -> if (d.zoneName == null) d.copy(zoneName = d.zone?.let { zones[it]?.name }) else d }
+            .map { d -> d.copy(zoneName = d.zone?.let { zones[it] } ?: d.zoneName) }
             .sortedWith(compareBy({ it.zoneName?.lowercase() }, { it.name.lowercase() }))
     }
 
-    companion object {
-        const val KEY_UNREADABLE = "The saved API key cannot be read. Enter it again in the app."
-        const val NO_CONNECTION = "Not connected to a Homey."
-    }
 }
 
 private fun HomeySnapshot.withValue(deviceId: String, capabilityId: String, value: JsonElement): HomeySnapshot {
@@ -257,6 +322,9 @@ private const val FRESH_MS = 15_000L
 
 /** Wait before reading the side effects of a command. */
 private const val FOLLOW_UP_MS = 1_500L
+
+/** Fewest time between two searches for a Homey that moved. */
+private const val LOCATE_INTERVAL_MS = 5 * 60_000L
 
 /** How long a failed tile stays red. */
 private const val FAILURE_SHOWN_MS = 10_000L

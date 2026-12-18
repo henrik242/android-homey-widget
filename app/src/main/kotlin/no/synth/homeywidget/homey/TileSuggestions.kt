@@ -9,7 +9,7 @@ data class ActionOption(val description: String, val action: TileAction, val ico
 /** The actions that make sense for one capability of a device, most likely first. */
 fun suggestActions(device: HomeyDevice, capabilityId: String): List<ActionOption> {
     val state = device.capabilitiesObj[capabilityId] ?: return emptyList()
-    if (!state.setable) return emptyList()
+    if (!state.setable || state.maintenanceAction) return emptyList()
     val title = state.title ?: capabilityId
     val name = device.name
     val icon = iconFor(device, capabilityId)
@@ -25,7 +25,7 @@ fun suggestActions(device: HomeyDevice, capabilityId: String): List<ActionOption
             )
         }
         "number" -> {
-            val step = defaultStep(state)
+            val step = defaultStep(capabilityId, state)
             val slider = if (state.min != null && state.max != null) {
                 listOf(ActionOption("Slider", TileAction.Slider(device.id, capabilityId),
                     if (capabilityId.startsWith("volume")) TileIcon.SPEAKER else icon, name))
@@ -57,7 +57,7 @@ fun suggestRockers(device: HomeyDevice): List<ActionOption> {
         val down = up.removeSuffix("_up") + "_down"
         val upState = caps[up] ?: return@mapNotNull null
         val downState = caps[down] ?: return@mapNotNull null
-        if (!upState.isPress() || !downState.isPress()) return@mapNotNull null
+        if (!upState.isPress || !downState.isPress || upState.maintenanceAction) return@mapNotNull null
         val base = up.removeSuffix("_up").substringAfterLast('.')
         ActionOption(
             "Down/up: ${down} / ${up}",
@@ -69,10 +69,10 @@ fun suggestRockers(device: HomeyDevice): List<ActionOption> {
             if (base == "volume") device.name else "${device.name} ${base.replace('_', ' ')}",
         )
     }
-    val steps = caps.filter { (_, s) -> s.type == "number" && s.setable && s.min != null && s.max != null }
+    val steps = caps.filter { (_, s) -> s.type == "number" && s.setable && !s.maintenanceAction && s.min != null && s.max != null }
         .keys.sorted().map { id ->
             val state = caps.getValue(id)
-            val step = defaultStep(state)
+            val step = defaultStep(id, state)
             ActionOption(
                 "Down/up by ${formatNumber(step)}: $id",
                 TileAction.Rocker(TileAction.Step(device.id, id, -step), TileAction.Step(device.id, id, step)),
@@ -83,8 +83,6 @@ fun suggestRockers(device: HomeyDevice): List<ActionOption> {
     return presses + steps
 }
 
-private fun CapabilityState.isPress() = type == "boolean" && setable && !getable
-
 /** The icon for a "turn off" or "unlock" button. */
 fun offIcon(icon: TileIcon): TileIcon = when (icon) {
     TileIcon.LIGHT -> TileIcon.LIGHT_OFF
@@ -92,12 +90,18 @@ fun offIcon(icon: TileIcon): TileIcon = when (icon) {
     else -> icon
 }
 
-/** A twentieth of the range, so 5% for a 0..1 volume. */
-fun defaultStep(state: CapabilityState): Double {
+/**
+ * About a twentieth of the range (5% for a 0..1 volume), in whole steps of the capability. A target
+ * temperature moves one step, usually 0.5 degrees.
+ */
+fun defaultStep(capabilityId: String, state: CapabilityState): Double {
+    val step = state.step?.takeIf { it > 0 }
+    if (capabilityId.startsWith("target_temperature")) return step ?: 0.5
     val min = state.min
     val max = state.max
     val fromRange = if (min != null && max != null && max > min) (max - min) / 20 else 1.0
-    return maxOf(state.step ?: 0.0, fromRange)
+    if (step == null) return fromRange
+    return round4(step * maxOf(1.0, kotlin.math.round(fromRange / step)))
 }
 
 /** An icon for the device itself, from its Homey class. */

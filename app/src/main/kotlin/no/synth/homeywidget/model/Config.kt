@@ -19,6 +19,8 @@ data class AppConfig(
 data class HomeyConnection(
     val baseUrl: String,
     val encryptedApiKey: String,
+    /** The Homey's id from mDNS, to find it again if its IP changes. */
+    val homeyId: String? = null,
 )
 
 @Serializable

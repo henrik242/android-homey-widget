@@ -104,10 +104,14 @@ suspend fun HomeyClient.setLevel(action: TileAction.Slider, state: CapabilitySta
 fun powerCapability(device: HomeyDevice): String? =
     listOf("onoff", "volume_mute").firstOrNull { device.capabilitiesObj[it]?.setable == true }
 
+/** [delta] added to the current value, on the capability's step grid and within its range. */
 fun stepValue(state: CapabilityState, delta: Double): Double {
     val current = state.numberValue ?: state.min ?: 0.0
-    val next = (current + delta).coerceIn(state.min ?: Double.NEGATIVE_INFINITY, state.max ?: Double.POSITIVE_INFINITY)
-    return round4(next)
+    val step = state.step?.takeIf { it > 0 }
+    val origin = state.min ?: 0.0
+    val raw = current + delta
+    val snapped = if (step == null) raw else origin + kotlin.math.round((raw - origin) / step) * step
+    return round4(snapped.coerceIn(state.min ?: Double.NEGATIVE_INFINITY, state.max ?: Double.POSITIVE_INFINITY))
 }
 
 fun levelValue(state: CapabilityState?, fraction: Double): Double {
@@ -125,4 +129,4 @@ fun levelFraction(state: CapabilityState?): Double? {
 }
 
 // Avoids 0.30000000000000004 from repeated 0.05 steps.
-private fun round4(value: Double) = (value * 10_000).roundToLong() / 10_000.0
+internal fun round4(value: Double) = (value * 10_000).roundToLong() / 10_000.0

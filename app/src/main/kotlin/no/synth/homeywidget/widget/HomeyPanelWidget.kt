@@ -66,6 +66,7 @@ import no.synth.homeywidget.model.Tile
 import no.synth.homeywidget.model.TileAction
 import no.synth.homeywidget.model.deviceCapability
 import no.synth.homeywidget.model.drawable
+import no.synth.homeywidget.ui.shortText
 
 class HomeyPanelWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
@@ -185,7 +186,7 @@ private fun PanelGrid(context: Context, panel: Panel, snapshot: HomeySnapshot) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (snapshot.error != null) "${panel.name} (offline)" else panel.name,
+                    text = (snapshot.failure ?: snapshot.error)?.let { "${panel.name} - ${it.shortText(context)}" } ?: panel.name,
                     modifier = GlanceModifier.defaultWeight(),
                     style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium),
                     maxLines = 1,
@@ -230,8 +231,9 @@ private fun PanelGrid(context: Context, panel: Panel, snapshot: HomeySnapshot) {
 private data class TileColors(val background: ColorProvider, val content: ColorProvider)
 
 @Composable
-private fun tileColors(failed: Boolean, active: Boolean?): TileColors = when {
+private fun tileColors(failed: Boolean, active: Boolean?, available: Boolean = true): TileColors = when {
     failed -> TileColors(GlanceTheme.colors.errorContainer, GlanceTheme.colors.onErrorContainer)
+    !available -> TileColors(GlanceTheme.colors.surfaceVariant, GlanceTheme.colors.onSurfaceVariant)
     active == true -> TileColors(GlanceTheme.colors.primary, GlanceTheme.colors.onPrimary)
     else -> TileColors(GlanceTheme.colors.secondaryContainer, GlanceTheme.colors.onSecondaryContainer)
 }
@@ -248,7 +250,8 @@ private fun TileButton(tile: Tile, snapshot: HomeySnapshot) {
         else -> null
     }
     val busy = tile.id in snapshot.busyTiles
-    val colors = tileColors(tile.id in snapshot.failedTiles, active)
+    val available = tile.action.deviceCapability?.let { snapshot.devices[it.first]?.available } != false
+    val colors = tileColors(tile.id in snapshot.failedTiles, active, available)
     val value = state?.takeIf { tile.action is TileAction.Step }?.let(::formatValue)
 
     Box(modifier = GlanceModifier.fillMaxWidth().height(TileHeight).padding(3.dp)) {

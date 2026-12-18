@@ -2,4 +2,17 @@
 <resources>
     <string name="app_name">Homey Widget</string>
     <string name="widget_description">Buttons for your Homey devices and flows</string>
+
+    <string name="error_key_unreadable">The saved API key cannot be read, for example after a move to a new phone. Enter it again.</string>
+    <string name="error_no_connection">Not connected to a Homey.</string>
+    <string name="error_unauthorized">Homey did not accept the API key. It is wrong or was deleted.</string>
+    <string name="error_forbidden">The API key does not have permission for this. Check its permissions in the Homey app.</string>
+    <string name="error_not_found">Homey does not have this device or flow any more. It may have been removed.</string>
+    <string name="error_timeout">Homey did not answer in time.</string>
+    <string name="error_unreachable">Cannot reach Homey. Is the phone on the same network?</string>
+    <string name="error_other">Something went wrong: %1$s</string>
+    <string name="error_short_key">check API key</string>
+    <string name="error_short_forbidden">no permission</string>
+    <string name="error_short_not_found">device removed</string>
+    <string name="error_short_offline">offline</string>
 </resources>

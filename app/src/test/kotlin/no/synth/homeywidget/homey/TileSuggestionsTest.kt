@@ -100,4 +100,34 @@ class TileSuggestionsTest {
         val volume = devices.getValue("speaker1").capabilitiesObj.getValue("volume_set")
         assertEquals("30%", formatValue(volume))
     }
+
+    @Test
+    fun thermostatStepsOneDeviceStep() {
+        val target = CapabilityState(type = "number", min = 4.0, max = 35.0, step = 0.5, value = JsonPrimitive(21.0))
+        assertEquals(0.5, defaultStep("target_temperature", target), 0.0)
+        val dim = CapabilityState(type = "number", min = 0.0, max = 1.0, step = 0.01)
+        assertEquals(0.05, defaultStep("dim", dim), 0.0)
+        val coarse = CapabilityState(type = "number", min = 0.0, max = 100.0, step = 10.0)
+        assertEquals(10.0, defaultStep("x", coarse), 0.0)
+    }
+
+    @Test
+    fun stepsLandOnTheStepGrid() {
+        val target = CapabilityState(type = "number", min = 4.0, max = 35.0, step = 0.5, value = JsonPrimitive(21.3))
+        // 21.3 + 0.5 = 21.8, which is nearest to 22.0 on the 0.5 grid.
+        assertEquals(22.0, stepValue(target, 0.5), 0.0)
+        assertEquals(21.5, stepValue(target.copy(value = JsonPrimitive(21.0)), 0.5), 0.0)
+        assertEquals(35.0, stepValue(target.copy(value = JsonPrimitive(34.8)), 0.5), 0.0)
+    }
+
+    @Test
+    fun maintenanceActionsAreNotOffered() {
+        val device = HomeyDevice(
+            id = "m", name = "Meter",
+            capabilitiesObj = mapOf(
+                "button.reset_meter" to CapabilityState(type = "boolean", getable = false, maintenanceAction = true),
+            ),
+        )
+        assertTrue(suggestActions(device, "button.reset_meter").isEmpty())
+    }
 }

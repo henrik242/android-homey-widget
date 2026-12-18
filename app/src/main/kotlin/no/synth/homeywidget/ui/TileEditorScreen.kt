@@ -154,10 +154,10 @@ private fun ActionPicker(
                     LazyColumn {
                         groups.forEach { group ->
                             // Searching opens every matching zone.
-                            val open = query.isNotBlank() || group.zone in expanded
-                            item(key = "zone/${group.zone}") {
+                            val open = query.isNotBlank() || group.key in expanded
+                            item(key = "zone/${group.key}") {
                                 ZoneHeader(group, open) {
-                                    expanded = if (group.zone in expanded) expanded - group.zone else expanded + group.zone
+                                    expanded = if (group.key in expanded) expanded - group.key else expanded + group.key
                                 }
                             }
                             if (open) {
@@ -166,6 +166,9 @@ private fun ActionPicker(
                                         modifier = Modifier.clickable { deviceId = device.id },
                                         leadingContent = { Icon(painterResource(deviceIcon(device).drawable()), null) },
                                         headlineContent = { Text(device.name) },
+                                        supportingContent = {
+                                            if (!device.available) Text(device.unavailableMessage ?: "Unavailable")
+                                        },
                                     )
                                 }
                             }

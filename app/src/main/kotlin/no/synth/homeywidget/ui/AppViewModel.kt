@@ -17,7 +17,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import no.synth.homeywidget.HomeyWidgetApplication
 import no.synth.homeywidget.data.DiscoveredHomey
 import no.synth.homeywidget.homey.FlowRef
-import no.synth.homeywidget.homey.HomeyClient
+import no.synth.homeywidget.data.ConnectionCheck
+import no.synth.homeywidget.homey.toHomeyError
 import no.synth.homeywidget.homey.HomeyDevice
 import no.synth.homeywidget.model.AppConfig
 import no.synth.homeywidget.model.Panel
@@ -83,17 +84,26 @@ class AppViewModel(private val app: HomeyWidgetApplication) : ViewModel() {
         connectionTest.value = ConnectionTest.Running
         viewModelScope.launch {
             try {
-                val count = app.homey.testConnection(baseUrl, apiKey)
-                app.homey.saveConnection(baseUrl, apiKey)
-                val host = HomeyClient.normalizeBaseUrl(baseUrl).substringAfter("://")
-                message.value = "Connected to $host. $count device${if (count == 1) "" else "s"} found."
+                val check = app.homey.checkConnection(baseUrl, apiKey)
+                // A Homey picked from the search can be found again if its IP changes.
+                val homeyId = discovery.value.found.firstOrNull { it.address == baseUrl.trim() }?.id
+                app.homey.saveConnection(check.baseUrl, apiKey, homeyId)
+                val host = check.baseUrl.substringAfter("://")
+                val count = check.devices
+                val warnings = check.missing.joinToString("") { missing ->
+                    when (missing) {
+                        ConnectionCheck.Permission.ZONES -> " The key cannot view zones, so devices are not grouped by room."
+                        ConnectionCheck.Permission.FLOWS -> " The key cannot view flows, so buttons cannot start them."
+                    }
+                }
+                message.value = "Connected to $host. $count device${if (count == 1) "" else "s"} found.$warnings"
                 connectionTest.value = ConnectionTest.Idle
                 HomeyPanelWidget().updateAll(app)
                 onDone()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                connectionTest.value = ConnectionTest.Failed(e.message ?: e.javaClass.simpleName)
+                connectionTest.value = ConnectionTest.Failed(e.toHomeyError().text(app))
             }
         }
     }
@@ -103,11 +113,11 @@ class AppViewModel(private val app: HomeyWidgetApplication) : ViewModel() {
         flows.value = Loadable.Loading
         viewModelScope.launch {
             devices.value = runCatching { app.homey.devices() }
-                .fold({ Loadable.Loaded(it) }, { Loadable.Failed(it.message ?: "Error") })
+                .fold({ Loadable.Loaded(it) }, { Loadable.Failed(it.toHomeyError().text(app)) })
         }
         viewModelScope.launch {
             flows.value = runCatching { app.homey.client()?.flows().orEmpty() }
-                .fold({ Loadable.Loaded(it) }, { Loadable.Failed(it.message ?: "Error") })
+                .fold({ Loadable.Loaded(it) }, { Loadable.Failed(it.toHomeyError().text(app)) })
         }
     }
 

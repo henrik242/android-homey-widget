@@ -21,17 +21,30 @@ ads or tracking.
 ## Setup
 
 1. In the Homey app, open Settings > API Keys and create a key. Give it permission to view and
-   control devices and to view and start flows.
-2. Open Homey Widget and enter the Homey address and the key. The address can be the LAN IP
-   (`192.168.1.10`) or the local https name (`https://192-168-1-10.homey.homeylocal.com`).
-   The app tests the connection before it saves it.
+   control devices, to view zones, and to view and start flows. Without zones, devices are not
+   grouped by room. Without flows, buttons cannot start flows.
+2. Open Homey Widget. It searches the network for the Homey; pick it, or enter its LAN IP
+   (`192.168.1.10`). Enter the key. The app tests the connection before it saves it, and tells
+   you if the key lacks a permission.
+
+   For a LAN IP the app first tries the Homey's https name
+   (`https://192-168-1-10.homey.homeylocal.com`), which has a trusted certificate, so the key is
+   not sent in clear text. Some routers block that name (DNS rebinding protection); the app then
+   uses plain http.
 3. Make a panel and add buttons. Choose a device and then what to do with one of its capabilities,
    or choose a flow.
 4. Add the Homey Widget to the home screen and choose the panel. Long-press the widget and choose
    reconfigure to show another panel.
 
-The API key is encrypted with a key in the Android Keystore. App data is left out of backups and
-device transfers, so you enter the key again on a new phone.
+The API key is encrypted with a key in the Android Keystore. There is no cloud backup. A device
+transfer keeps the panels, but the Keystore key stays on the old phone, so you enter the API key
+again.
+
+If the Homey gets a new IP, the app finds it again by its mDNS id, when it was picked from the
+search. A DHCP reservation for the Homey in the router avoids the problem.
+
+Only flows that start with "This flow is started" can be started from a button, so the flow
+list shows only those. Flows that need a text or number argument are not supported.
 
 ## Build
 
@@ -47,8 +60,8 @@ Android Studio, or use Gradle:
 
 ## Notes
 
-- The Homey Web API docs do not describe API key authentication. The app sends the key as
-  `Authorization: Bearer <key>`.
+- The app sends the API key as `Authorization: Bearer <key>`, as Athom's API key article
+  describes.
 - Only Homey Pro (2023 and later) and Homey Pro mini have a local API with API keys.
 
 ## License

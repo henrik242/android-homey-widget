@@ -37,8 +37,14 @@ class HomeyClientTest {
             path == "/api/manager/devices/device/" -> json(DEVICES_JSON)
             path.startsWith("/api/manager/devices/device/") && "/capability/" !in path && req.method == HttpMethod.Get ->
                 json(deviceJson(path.substringAfterLast('/')))
-            path == "/api/manager/flow/flow/" -> json("""{"f1": {"id": "f1", "name": "Movie night"}}""")
-            path == "/api/manager/flow/advancedflow/" -> json("""{"a1": {"id": "a1", "name": "away mode", "cards": {}}}""")
+            path == "/api/manager/flow/flow/" -> json(
+                """{"f1": {"id": "f1", "name": "Movie night", "triggerable": true},""" +
+                    """ "f2": {"id": "f2", "name": "At sunset", "triggerable": false},""" +
+                    """ "f3": {"id": "f3", "name": "Old", "triggerable": true, "enabled": false},""" +
+                    """ "f4": {"id": "f4", "name": "Broken", "triggerable": true, "broken": true}}"""
+            )
+            path == "/api/manager/flow/advancedflow/" ->
+                json("""{"a1": {"id": "a1", "name": "away mode", "triggerable": true, "cards": {}}}""")
             req.method == HttpMethod.Put || req.method == HttpMethod.Post -> json("null")
             else -> respond("not found", HttpStatusCode.NotFound)
         }
@@ -135,7 +141,7 @@ class HomeyClientTest {
     }
 
     @Test
-    fun listsFlowsSorted() = runTest {
+    fun listsOnlyStartableFlowsSorted() = runTest {
         assertEquals(listOf("away mode", "Movie night"), client().flows().map { it.name })
     }
 
@@ -145,11 +151,41 @@ class HomeyClientTest {
         val e = runCatching { c.devices() }.exceptionOrNull()
         assertTrue(e is HomeyException)
         assertEquals(403, (e as HomeyException).status)
+        assertEquals(HomeyError.Kind.FORBIDDEN, e.toHomeyError().kind)
     }
 
     @Test
     fun normalizesBaseUrl() {
         assertEquals("http://10.0.0.2", HomeyClient.normalizeBaseUrl(" 10.0.0.2/ "))
         assertEquals("https://10-0-0-2.homey.homeylocal.com", HomeyClient.normalizeBaseUrl("https://10-0-0-2.homey.homeylocal.com/api/"))
+        assertEquals("http://10.0.0.2", HomeyClient.normalizeBaseUrl("HTTP://10.0.0.2/web/#/devices"))
+        assertEquals("http://10.0.0.2:8080", HomeyClient.normalizeBaseUrl("10.0.0.2:8080/api"))
+    }
+
+    @Test
+    fun bareIpTriesHttpsNameFirst() {
+        assertEquals(
+            listOf("https://10-0-0-2.homey.homeylocal.com", "http://10.0.0.2"),
+            HomeyClient.candidateUrls(" 10.0.0.2/ "),
+        )
+        assertEquals(listOf("http://homey.lan"), HomeyClient.candidateUrls("homey.lan"))
+    }
+
+    @Test
+    fun movedHomeyKeepsItsUrlForm() {
+        assertEquals("http://10.0.0.9", HomeyClient.withAddress("http://10.0.0.2", "10.0.0.9"))
+        assertEquals(
+            "https://10-0-0-9.homey.homeylocal.com",
+            HomeyClient.withAddress("https://10-0-0-2.homey.homeylocal.com", "10.0.0.9"),
+        )
+    }
+
+    @Test
+    fun networkErrorsAreClassified() {
+        assertEquals(HomeyError.Kind.UNREACHABLE, java.net.UnknownHostException("x").toHomeyError().kind)
+        assertEquals(HomeyError.Kind.TIMEOUT, java.net.SocketTimeoutException("x").toHomeyError().kind)
+        assertEquals(HomeyError.Kind.UNAUTHORIZED, HomeyException("x", 401).toHomeyError().kind)
+        assertEquals(HomeyError.Kind.NOT_FOUND, HomeyException("x", 404).toHomeyError().kind)
+        assertEquals(HomeyError.Kind.OTHER, IllegalStateException("x").toHomeyError().kind)
     }
 }

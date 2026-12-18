@@ -62,7 +62,7 @@ fun ConnectionScreen(
         ) {
             Text(
                 "Create an API key in the Homey app or web interface under Settings > API Keys. Give it " +
-                    "permission to view and control devices and to view and start flows.",
+                    "permission to view and control devices, to view zones, and to view and start flows.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             DiscoveryPanel(discovery, selected = url, onPick = { url = it.address }, onSearch = onSearch)
@@ -71,7 +71,7 @@ fun ConnectionScreen(
                 onValueChange = { url = it },
                 label = { Text("Homey address") },
                 placeholder = { Text("192.168.1.10") },
-                supportingText = { Text("Local IP, or https://192-168-1-10.homey.homeylocal.com") },
+                supportingText = { Text("Local IP. The app uses https when your network allows it.") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth(),
