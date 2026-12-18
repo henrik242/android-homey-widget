@@ -2,6 +2,7 @@ package no.synth.homeywidget.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
@@ -10,11 +11,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import no.synth.homeywidget.R
 
@@ -28,7 +31,7 @@ fun IconAction(@DrawableRes icon: Int, description: String, onClick: () -> Unit)
 fun AppBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
     TopAppBar(
         title = { Text(title) },
-        navigationIcon = { onBack?.let { IconAction(R.drawable.ic_back, "Back", it) } },
+        navigationIcon = { onBack?.let { IconAction(R.drawable.ic_back, stringResource(R.string.back), it) } },
         actions = { actions() },
     )
 }
@@ -38,9 +41,9 @@ fun <T> LoadableContent(state: Loadable<T>, onRetry: () -> Unit, content: @Compo
     when (state) {
         Loadable.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         is Loadable.Failed -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(state.message, color = MaterialTheme.colorScheme.error)
-                androidx.compose.material3.TextButton(onClick = onRetry) { Text("Retry") }
+                TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
             }
         }
         is Loadable.Loaded -> content(state.value)

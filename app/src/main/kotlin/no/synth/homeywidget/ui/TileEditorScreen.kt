@@ -14,9 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -27,6 +24,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -40,7 +40,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import java.util.UUID
 import no.synth.homeywidget.R
@@ -48,6 +50,8 @@ import no.synth.homeywidget.homey.ActionOption
 import no.synth.homeywidget.homey.DeviceGroup
 import no.synth.homeywidget.homey.FlowRef
 import no.synth.homeywidget.homey.HomeyDevice
+import no.synth.homeywidget.homey.NO_ZONE
+import no.synth.homeywidget.homey.OptionKind
 import no.synth.homeywidget.homey.deviceIcon
 import no.synth.homeywidget.homey.filterFlows
 import no.synth.homeywidget.homey.groupDevices
@@ -93,7 +97,7 @@ fun TileEditorScreen(
     } else {
         TileDetails(
             tile = current,
-            isButton = isButton(current.action, devices),
+            supportsRepeat = supportsRepeat(current.action, devices),
             onChange = { draft = it },
             onChangeAction = { picking = true },
             onSave = { onSave(current) },
@@ -119,7 +123,7 @@ private fun ActionPicker(
 
     Scaffold(
         topBar = {
-            AppBar(openDevice?.name ?: "Choose what the button does", onBack = {
+            AppBar(openDevice?.name ?: stringResource(R.string.choose_action), onBack = {
                 if (openDevice != null) deviceId = null else onBack()
             })
         },
@@ -132,23 +136,23 @@ private fun ActionPicker(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search") },
+                placeholder = { Text(stringResource(R.string.search)) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
                 trailingIcon = {
-                    if (query.isNotEmpty()) IconAction(R.drawable.ic_close, "Clear") { query = "" }
+                    if (query.isNotEmpty()) IconAction(R.drawable.ic_close, stringResource(R.string.clear)) { query = "" }
                 },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
             PrimaryTabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Devices") })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Flows") })
+                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.devices)) })
+                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.flows)) })
             }
             if (tab == 0) {
                 LoadableContent(devices, onRetry) { list ->
                     val groups = remember(list, query) { groupDevices(list, query) }
                     if (groups.isEmpty()) {
-                        Text("No devices found.", Modifier.padding(16.dp))
+                        Text(stringResource(R.string.no_devices), Modifier.padding(16.dp))
                         return@LoadableContent
                     }
                     LazyColumn {
@@ -167,7 +171,9 @@ private fun ActionPicker(
                                         leadingContent = { Icon(painterResource(deviceIcon(device).drawable()), null) },
                                         headlineContent = { Text(device.name) },
                                         supportingContent = {
-                                            if (!device.available) Text(device.unavailableMessage ?: "Unavailable")
+                                            if (!device.available) {
+                                                Text(device.unavailableMessage ?: stringResource(R.string.unavailable))
+                                            }
                                         },
                                     )
                                 }
@@ -178,15 +184,19 @@ private fun ActionPicker(
             } else {
                 LoadableContent(flows, onRetry) { all ->
                     val list = remember(all, query) { filterFlows(all, query) }
+                    if (list.isEmpty()) {
+                        Text(stringResource(R.string.no_flows), Modifier.padding(16.dp))
+                        return@LoadableContent
+                    }
                     LazyColumn {
                         items(list, key = { it.id }) { flow ->
                             ListItem(
                                 modifier = Modifier.clickable {
-                                    onPicked(ActionOption("Start", TileAction.Flow(flow.id, flow.advanced), TileIcon.FLOW, flow.name))
+                                    onPicked(ActionOption(OptionKind.FLOW, TileAction.Flow(flow.id, flow.advanced), TileIcon.FLOW, flow.name))
                                 },
                                 leadingContent = { Icon(painterResource(R.drawable.ic_flow), null) },
                                 headlineContent = { Text(flow.name) },
-                                supportingContent = { if (flow.advanced) Text("Advanced flow") },
+                                supportingContent = { if (flow.advanced) Text(stringResource(R.string.advanced_flow)) },
                             )
                         }
                     }
@@ -203,7 +213,11 @@ private fun ZoneHeader(group: DeviceGroup, open: Boolean, onToggle: () -> Unit) 
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(group.zone, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(
+                if (group.key == NO_ZONE) stringResource(R.string.zone_other) else group.zone,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+            )
             Text(
                 "${group.devices.size}",
                 style = MaterialTheme.typography.labelMedium,
@@ -212,75 +226,83 @@ private fun ZoneHeader(group: DeviceGroup, open: Boolean, onToggle: () -> Unit) 
             )
             Icon(
                 painterResource(if (open) R.drawable.ic_expand_less else R.drawable.ic_expand_more),
-                contentDescription = if (open) "Collapse" else "Expand",
+                contentDescription = stringResource(if (open) R.string.collapse else R.string.expand),
             )
         }
     }
     HorizontalDivider()
 }
 
+/** A heading in the capability list and its choices. [detail] is the capability id, for the curious. */
+private data class OptionGroup(val key: String, val title: String, val detail: String?, val options: List<ActionOption>)
+
 @Composable
 private fun CapabilityList(device: HomeyDevice, onPicked: (ActionOption) -> Unit) {
-    val rockers = suggestRockers(device)
-    val groups = listOfNotNull(rockers.takeIf { it.isNotEmpty() }?.let { COMBINED to it }) +
-        device.capabilities.ifEmpty { device.capabilitiesObj.keys.toList() }
-            .mapNotNull { id -> suggestActions(device, id).takeIf { it.isNotEmpty() }?.let { id to it } }
+    val resources = LocalResources.current
+    val groups = remember(device, resources) {
+        val words = labelWords(resources)
+        val rockers = suggestRockers(device)
+            .takeIf { it.isNotEmpty() }
+            ?.let { OptionGroup("rockers", resources.getString(R.string.combined), null, it) }
+        val single = device.capabilities.ifEmpty { device.capabilitiesObj.keys.toList() }.mapNotNull { id ->
+            val options = suggestActions(device, id, words).takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            OptionGroup(id, device.capabilitiesObj[id]?.title ?: capabilityName(resources, id), id, options)
+        }
+        listOfNotNull(rockers) + single
+    }
     if (groups.isEmpty()) {
-        Text("This device has nothing a button can control.", Modifier.padding(16.dp))
+        Text(stringResource(R.string.nothing_to_control), Modifier.padding(16.dp))
         return
     }
     LazyColumn {
-        groups.forEach { (capabilityId, options) ->
-            item(key = capabilityId) {
-                val title = device.capabilitiesObj[capabilityId]?.title ?: capabilityId
-                Text(
-                    if (capabilityId == COMBINED) "Combined down/up" else "$title ($capabilityId)",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
-                )
+        groups.forEach { group ->
+            item(key = group.key) {
+                Column(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp)) {
+                    Text(group.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    group.detail?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
-            items(options, key = { "$capabilityId/${it.description}" }) { option ->
+            items(group.options, key = { "${group.key}/${it.kind}/${it.subject}/${it.capabilityId}" }) { option ->
                 ListItem(
                     modifier = Modifier.clickable { onPicked(option) },
                     leadingContent = { Icon(painterResource(option.icon.drawable()), null) },
-                    headlineContent = { Text(option.description) },
+                    headlineContent = { Text(option.text(resources)) },
                 )
             }
-            item(key = "$capabilityId/divider") { HorizontalDivider() }
+            item(key = "${group.key}/divider") { HorizontalDivider() }
         }
     }
 }
 
-private const val COMBINED = "\u0000combined"
-
-/** A press-only capability (`volume_up` on an IR device), the only kind where repeating makes sense. */
-private fun isButton(action: TileAction, devices: Loadable<List<HomeyDevice>>): Boolean {
-    if (action is TileAction.Rocker) return isButton(action.up, devices)
+/** True for press-only buttons (`volume_up` on an IR device), the only kind where repeating makes sense. */
+private fun supportsRepeat(action: TileAction, devices: Loadable<List<HomeyDevice>>): Boolean {
+    if (action is TileAction.Rocker) return supportsRepeat(action.up, devices)
     if (action !is TileAction.SetValue) return false
     val list = (devices as? Loadable.Loaded)?.value ?: return action.repeat > 1
     val state = list.firstOrNull { it.id == action.deviceId }?.capabilitiesObj?.get(action.capabilityId)
-    return state?.type == "boolean" && !state.getable
+    return state?.isPress == true
 }
 
 /** Full row, or at most 3 or 2 grid columns. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WidthChoice(span: Int?, onChange: (Int?) -> Unit) {
-    val options = listOf(null to "Full row", 3 to "3 tiles", 2 to "2 tiles")
+    val options = listOf(null to R.string.width_full, 3 to R.string.width_3, 2 to R.string.width_2)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Width", style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.width), style = MaterialTheme.typography.titleSmall)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             options.forEachIndexed { i, (value, label) ->
                 SegmentedButton(
                     selected = span == value,
                     onClick = { onChange(value) },
                     shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                ) { Text(label) }
+                ) { Text(stringResource(label)) }
             }
         }
         Text(
-            "At most this wide; a narrower widget fits fewer.",
+            stringResource(R.string.width_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -290,13 +312,13 @@ private fun WidthChoice(span: Int?, onChange: (Int?) -> Unit) {
 @Composable
 private fun RepeatStepper(repeat: Int, onChange: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Presses per tap", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        Text(stringResource(R.string.presses_per_tap), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
         IconButton(onClick = { onChange(repeat - 1) }, enabled = repeat > 1) {
-            Icon(painterResource(R.drawable.ic_minus), contentDescription = "Fewer")
+            Icon(painterResource(R.drawable.ic_minus), contentDescription = stringResource(R.string.fewer))
         }
         Text("$repeat", style = MaterialTheme.typography.titleMedium)
         IconButton(onClick = { onChange(repeat + 1) }, enabled = repeat < TileAction.MAX_REPEAT) {
-            Icon(painterResource(R.drawable.ic_plus), contentDescription = "More")
+            Icon(painterResource(R.drawable.ic_plus), contentDescription = stringResource(R.string.more))
         }
     }
 }
@@ -305,18 +327,19 @@ private fun RepeatStepper(repeat: Int, onChange: (Int) -> Unit) {
 @Composable
 private fun TileDetails(
     tile: Tile,
-    isButton: Boolean,
+    supportsRepeat: Boolean,
     onChange: (Tile) -> Unit,
     onChangeAction: () -> Unit,
     onSave: () -> Unit,
     onDelete: (() -> Unit)?,
     onBack: () -> Unit,
 ) {
+    val resources = LocalResources.current
     var deleting by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         topBar = {
-            AppBar("Button", onBack) {
-                onDelete?.let { IconAction(R.drawable.ic_delete, "Delete button") { deleting = true } }
+            AppBar(stringResource(R.string.button_title), onBack) {
+                onDelete?.let { IconAction(R.drawable.ic_delete, stringResource(R.string.delete_button)) { deleting = true } }
             }
         },
     ) { padding ->
@@ -327,19 +350,19 @@ private fun TileDetails(
             OutlinedTextField(
                 value = tile.label,
                 onValueChange = { onChange(tile.copy(label = it)) },
-                label = { Text("Label") },
+                label = { Text(stringResource(R.string.label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Text("Action: ${describe(tile.action)}", style = MaterialTheme.typography.bodyMedium)
-            OutlinedButton(onClick = onChangeAction) { Text("Change action") }
+            Text(describe(resources, tile.action), style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = onChangeAction) { Text(stringResource(R.string.change_action)) }
             val action = tile.action
-            if (isButton && action is TileAction.SetValue) {
+            if (supportsRepeat && action is TileAction.SetValue) {
                 RepeatStepper(action.repeat) { onChange(tile.copy(action = action.copy(repeat = it))) }
             }
             val down = (action as? TileAction.Rocker)?.down as? TileAction.SetValue
             val up = (action as? TileAction.Rocker)?.up as? TileAction.SetValue
-            if (isButton && down != null && up != null) {
+            if (supportsRepeat && down != null && up != null) {
                 RepeatStepper(up.repeat) { n ->
                     onChange(tile.copy(action = TileAction.Rocker(down.copy(repeat = n), up.copy(repeat = n))))
                 }
@@ -347,19 +370,21 @@ private fun TileDetails(
             if (tile.isWide) {
                 WidthChoice(tile.span) { onChange(tile.copy(span = it)) }
             }
-            Text("Icon", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.icon), style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TileIcon.entries.forEach { icon ->
                     FilledIconToggleButton(checked = tile.icon == icon, onCheckedChange = { onChange(tile.copy(icon = icon)) }) {
-                        Icon(painterResource(icon.drawable()), contentDescription = icon.name)
+                        Icon(painterResource(icon.drawable()), contentDescription = stringResource(icon.label))
                     }
                 }
             }
-            Button(onClick = onSave, enabled = tile.label.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Save") }
+            Button(onClick = onSave, enabled = tile.label.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.save))
+            }
         }
     }
     if (deleting && onDelete != null) {
-        ConfirmDialog("Delete ${tile.label}?", { deleting = false }) {
+        ConfirmDialog(stringResource(R.string.delete_button_confirm, tile.label), { deleting = false }) {
             deleting = false
             onDelete()
         }

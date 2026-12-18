@@ -15,14 +15,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import no.synth.homeywidget.MainActivity
+import no.synth.homeywidget.R
 import no.synth.homeywidget.app
 import no.synth.homeywidget.ui.AppBar
 import no.synth.homeywidget.ui.AppTheme
@@ -46,12 +48,11 @@ class WidgetConfigureActivity : ComponentActivity() {
                 val vm = viewModel { AppViewModel(app) }
                 val config = vm.config.collectAsStateWithLifecycle().value ?: return@AppTheme
                 val selected = config.widgetPanels[widgetId]
-                Scaffold(topBar = { AppBar("Choose a panel") }) { padding ->
+                Scaffold(topBar = { AppBar(stringResource(R.string.choose_panel)) }) { padding ->
                     Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (config.connection == null || config.panels.isEmpty()) {
                             Text(
-                                if (config.connection == null) "Connect to your Homey first, then make a panel of buttons."
-                                else "Make a panel of buttons first.",
+                                stringResource(if (config.connection == null) R.string.connect_first else R.string.make_panel_first),
                                 style = MaterialTheme.typography.bodyLarge,
                             )
                         }
@@ -64,14 +65,17 @@ class WidgetConfigureActivity : ComponentActivity() {
                                             finish()
                                         }
                                     },
-                                    leadingContent = { RadioButton(selected = panel.id == selected, onClick = null) },
+                                    // One tap picks the panel, so a plain list rather than radio buttons.
                                     headlineContent = { Text(panel.name) },
-                                    supportingContent = { Text("${panel.tiles.size} buttons") },
+                                    supportingContent = {
+                                        val buttons = pluralStringResource(R.plurals.panel_summary_buttons, panel.tiles.size, panel.tiles.size)
+                                        Text(if (panel.id == selected) "$buttons. ${stringResource(R.string.shown_now)}" else buttons)
+                                    },
                                 )
                             }
                         }
                         Button(onClick = { startActivity(Intent(this@WidgetConfigureActivity, MainActivity::class.java)) }) {
-                            Text("Edit panels")
+                            Text(stringResource(if (config.connection == null) R.string.connect_to_homey else R.string.edit_panels))
                         }
                     }
                 }

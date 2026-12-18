@@ -1,47 +1,73 @@
 package no.synth.homeywidget.homey
 
+import kotlin.math.round
 import kotlinx.serialization.json.JsonPrimitive
 import no.synth.homeywidget.model.TileAction
 import no.synth.homeywidget.model.TileIcon
 
-data class ActionOption(val description: String, val action: TileAction, val icon: TileIcon, val label: String)
+/** The kinds of choice the editor offers. The UI turns each into words. */
+enum class OptionKind {
+    TOGGLE, TURN_ON, TURN_OFF, PRESS, SLIDER, STEP_UP, STEP_DOWN, SET, ROCKER, ROCKER_STEP, FLOW,
+}
+
+/**
+ * One choice in the editor. [subject] is what it acts on (a capability title or enum value),
+ * [amount] the step size, both for the words the UI shows.
+ */
+data class ActionOption(
+    val kind: OptionKind,
+    val action: TileAction,
+    val icon: TileIcon,
+    val label: String,
+    val capabilityId: String? = null,
+    val subject: String? = null,
+    val amount: String? = null,
+)
+
+/** Words used in default button labels, so that the UI can translate them. */
+data class LabelWords(val on: String = "on", val off: String = "off")
 
 /** The actions that make sense for one capability of a device, most likely first. */
-fun suggestActions(device: HomeyDevice, capabilityId: String): List<ActionOption> {
+fun suggestActions(device: HomeyDevice, capabilityId: String, words: LabelWords = LabelWords()): List<ActionOption> {
     val state = device.capabilitiesObj[capabilityId] ?: return emptyList()
     if (!state.setable || state.maintenanceAction) return emptyList()
     val title = state.title ?: capabilityId
     val name = device.name
     val icon = iconFor(device, capabilityId)
+    fun option(kind: OptionKind, action: TileAction, icon: TileIcon, label: String, subject: String? = title, amount: String? = null) =
+        ActionOption(kind, action, icon, label, capabilityId, subject, amount)
     return when (state.type) {
         "boolean" -> if (!state.getable) {
-            listOf(ActionOption("Press", TileAction.SetValue(device.id, capabilityId, JsonPrimitive(true)), icon, "$name $title"))
+            listOf(option(OptionKind.PRESS, TileAction.SetValue(device.id, capabilityId, JsonPrimitive(true)), icon, "$name $title"))
         } else {
             listOf(
-                ActionOption("Toggle", TileAction.Toggle(device.id, capabilityId), icon, name),
-                ActionOption("Turn on / set true", TileAction.SetValue(device.id, capabilityId, JsonPrimitive(true)), icon, "$name on"),
-                ActionOption("Turn off / set false", TileAction.SetValue(device.id, capabilityId, JsonPrimitive(false)),
-                    offIcon(icon), "$name off"),
+                option(OptionKind.TOGGLE, TileAction.Toggle(device.id, capabilityId), icon, name),
+                option(OptionKind.TURN_ON, TileAction.SetValue(device.id, capabilityId, JsonPrimitive(true)), icon,
+                    "$name ${words.on}"),
+                option(OptionKind.TURN_OFF, TileAction.SetValue(device.id, capabilityId, JsonPrimitive(false)),
+                    offIcon(icon), "$name ${words.off}"),
             )
         }
         "number" -> {
-            val step = defaultStep(capabilityId, state)
+            val step = formatNumber(defaultStep(capabilityId, state))
+            val delta = defaultStep(capabilityId, state)
+            val volume = isVolume(capabilityId)
             val slider = if (state.min != null && state.max != null) {
-                listOf(ActionOption("Slider", TileAction.Slider(device.id, capabilityId),
-                    if (capabilityId.startsWith("volume")) TileIcon.SPEAKER else icon, name))
+                listOf(option(OptionKind.SLIDER, TileAction.Slider(device.id, capabilityId), if (volume) TileIcon.SPEAKER else icon, name))
             } else {
                 emptyList()
             }
             slider + listOf(
-                ActionOption("Step up by ${formatNumber(step)}", TileAction.Step(device.id, capabilityId, step),
-                    if (capabilityId.startsWith("volume")) TileIcon.VOLUME_UP else TileIcon.PLUS, "$name +"),
-                ActionOption("Step down by ${formatNumber(step)}", TileAction.Step(device.id, capabilityId, -step),
-                    if (capabilityId.startsWith("volume")) TileIcon.VOLUME_DOWN else TileIcon.MINUS, "$name -"),
+                option(OptionKind.STEP_UP, TileAction.Step(device.id, capabilityId, delta),
+                    if (volume) TileIcon.VOLUME_UP else TileIcon.PLUS, "$name +", amount = step),
+                option(OptionKind.STEP_DOWN, TileAction.Step(device.id, capabilityId, -delta),
+                    if (volume) TileIcon.VOLUME_DOWN else TileIcon.MINUS, "$name -", amount = step),
             )
         }
         "enum" -> state.values.map { v ->
-            ActionOption("Set ${v.title ?: v.id}", TileAction.SetValue(device.id, capabilityId, JsonPrimitive(v.id)), icon,
-                "$name ${v.title ?: v.id}")
+            val valueTitle = v.title ?: v.id
+            option(OptionKind.SET, TileAction.SetValue(device.id, capabilityId, JsonPrimitive(v.id)), icon,
+                "$name $valueTitle", subject = valueTitle)
         }
         else -> emptyList()
     }
@@ -58,15 +84,19 @@ fun suggestRockers(device: HomeyDevice): List<ActionOption> {
         val upState = caps[up] ?: return@mapNotNull null
         val downState = caps[down] ?: return@mapNotNull null
         if (!upState.isPress || !downState.isPress || upState.maintenanceAction) return@mapNotNull null
-        val base = up.removeSuffix("_up").substringAfterLast('.')
+        val base = up.removeSuffix("_up")
+        val volume = isVolume(base)
+        val subject = base.substringAfterLast('.').replace('_', ' ')
         ActionOption(
-            "Down/up: ${down} / ${up}",
+            OptionKind.ROCKER,
             TileAction.Rocker(
                 down = TileAction.SetValue(device.id, down, JsonPrimitive(true)),
                 up = TileAction.SetValue(device.id, up, JsonPrimitive(true)),
             ),
-            if (base == "volume") TileIcon.SPEAKER else TileIcon.PLUS,
-            if (base == "volume") device.name else "${device.name} ${base.replace('_', ' ')}",
+            if (volume) TileIcon.SPEAKER else TileIcon.PLUS,
+            if (volume) device.name else "${device.name} $subject",
+            capabilityId = up,
+            subject = subject,
         )
     }
     val steps = caps.filter { (_, s) -> s.type == "number" && s.setable && !s.maintenanceAction && s.min != null && s.max != null }
@@ -74,10 +104,13 @@ fun suggestRockers(device: HomeyDevice): List<ActionOption> {
             val state = caps.getValue(id)
             val step = defaultStep(id, state)
             ActionOption(
-                "Down/up by ${formatNumber(step)}: $id",
+                OptionKind.ROCKER_STEP,
                 TileAction.Rocker(TileAction.Step(device.id, id, -step), TileAction.Step(device.id, id, step)),
-                if (id.startsWith("volume")) TileIcon.SPEAKER else iconFor(device, id),
+                if (isVolume(id)) TileIcon.SPEAKER else iconFor(device, id),
                 device.name,
+                capabilityId = id,
+                subject = state.title ?: id,
+                amount = formatNumber(step),
             )
         }
     return presses + steps
@@ -101,7 +134,7 @@ fun defaultStep(capabilityId: String, state: CapabilityState): Double {
     val max = state.max
     val fromRange = if (min != null && max != null && max > min) (max - min) / 20 else 1.0
     if (step == null) return fromRange
-    return round4(step * maxOf(1.0, kotlin.math.round(fromRange / step)))
+    return round4(step * maxOf(1.0, round(fromRange / step)))
 }
 
 /** An icon for the device itself, from its Homey class. */

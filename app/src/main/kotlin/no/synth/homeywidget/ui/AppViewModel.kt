@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import no.synth.homeywidget.HomeyWidgetApplication
+import no.synth.homeywidget.R
 import no.synth.homeywidget.data.DiscoveredHomey
 import no.synth.homeywidget.homey.FlowRef
 import no.synth.homeywidget.data.ConnectionCheck
@@ -80,6 +81,16 @@ class AppViewModel(private val app: HomeyWidgetApplication) : ViewModel() {
 
     fun savedApiKey(): String? = config.value?.connection?.let(app.homey::apiKey)
 
+    /** True when a connection is saved but its API key cannot be decrypted, as after a device transfer. */
+    fun keyUnreadable(config: AppConfig): Boolean = config.connection?.let { app.homey.apiKey(it) == null } == true
+
+    val canPinWidget: Boolean get() = AppWidgetManager.getInstance(app).isRequestPinAppWidgetSupported
+
+    /** Asks the launcher to add a widget; the configure screen then picks its panel. */
+    fun pinWidget() {
+        AppWidgetManager.getInstance(app).requestPinAppWidget(ComponentName(app, HomeyWidgetReceiver::class.java), null, null)
+    }
+
     fun connect(baseUrl: String, apiKey: String, onDone: () -> Unit) {
         connectionTest.value = ConnectionTest.Running
         viewModelScope.launch {
@@ -89,14 +100,14 @@ class AppViewModel(private val app: HomeyWidgetApplication) : ViewModel() {
                 val homeyId = discovery.value.found.firstOrNull { it.address == baseUrl.trim() }?.id
                 app.homey.saveConnection(check.baseUrl, apiKey, homeyId)
                 val host = check.baseUrl.substringAfter("://")
-                val count = check.devices
-                val warnings = check.missing.joinToString("") { missing ->
+                val connected = app.resources.getQuantityString(R.plurals.connected, check.devices, check.devices, host)
+                val warnings = check.missing.map { missing ->
                     when (missing) {
-                        ConnectionCheck.Permission.ZONES -> " The key cannot view zones, so devices are not grouped by room."
-                        ConnectionCheck.Permission.FLOWS -> " The key cannot view flows, so buttons cannot start them."
+                        ConnectionCheck.Permission.ZONES -> app.getString(R.string.missing_zones)
+                        ConnectionCheck.Permission.FLOWS -> app.getString(R.string.missing_flows)
                     }
                 }
-                message.value = "Connected to $host. $count device${if (count == 1) "" else "s"} found.$warnings"
+                message.value = (listOf(connected) + warnings).joinToString(" ")
                 connectionTest.value = ConnectionTest.Idle
                 HomeyPanelWidget().updateAll(app)
                 onDone()

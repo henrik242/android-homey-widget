@@ -15,4 +15,205 @@
     <string name="error_short_forbidden">no permission</string>
     <string name="error_short_not_found">device removed</string>
     <string name="error_short_offline">offline</string>
+
+    <string name="widget_no_permission">Open the app to allow local network access</string>
+    <string name="widget_no_connection">Open the app to connect to your Homey</string>
+    <string name="widget_choose_panel">Tap to choose a panel</string>
+    <string name="widget_empty_panel">%1$s has no buttons yet. Tap to add some.</string>
+    <string name="widget_edit">Edit panel</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="tile_state_on">on</string>
+    <string name="tile_state_off">off</string>
+    <string name="tile_state_locked">locked</string>
+    <string name="tile_state_unlocked">unlocked</string>
+    <string name="tile_state_unavailable">unavailable</string>
+    <string name="tile_state_failed">failed</string>
+    <string name="segment_description">%1$s, set to %2$d%%</string>
+    <string name="rocker_down">%1$s down</string>
+    <string name="rocker_up">%1$s up</string>
+
+    <string name="preview_panel">Living room</string>
+    <string name="preview_light">Ceiling light</string>
+    <string name="preview_door">Front door</string>
+    <string name="preview_tv">TV</string>
+    <string name="preview_lamp">Floor lamp</string>
+    <string name="preview_speaker">Speaker</string>
+
+    <!-- Common -->
+    <string name="back">Back</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="retry">Retry</string>
+    <string name="name">Name</string>
+    <string name="clear">Clear</string>
+    <string name="search">Search</string>
+
+    <!-- Panels -->
+    <string name="panels_title">Homey Widget</string>
+    <string name="connection">Connection</string>
+    <string name="new_panel">New panel</string>
+    <string name="panels_intro">A panel is a set of buttons. Add the Homey Widget to your home screen and choose a panel for it. Several widgets can show the same panel.</string>
+    <string name="panels_empty">Start with a panel, for example "Living room", and add buttons for lights, locks, speakers and flows.</string>
+    <string name="create_first_panel">Create your first panel</string>
+    <string name="add_widget_title">Add the widget to your home screen</string>
+    <string name="add_widget_text">Then choose which panel it shows.</string>
+    <string name="add_widget">Add widget</string>
+    <string name="local_network_off">Local network access is off</string>
+    <string name="local_network_needed">The app and the widget cannot reach the Homey without it.</string>
+    <string name="allow">Allow</string>
+    <string name="open_settings">Open settings</string>
+    <string name="key_unreadable_title">Enter the API key again</string>
+    <string name="enter_key">Enter key</string>
+    <plurals name="panel_summary_buttons">
+        <item quantity="one">%d button</item>
+        <item quantity="other">%d buttons</item>
+    </plurals>
+    <plurals name="panel_summary_widgets">
+        <item quantity="one">on %d widget</item>
+        <item quantity="other">on %d widgets</item>
+    </plurals>
+    <string name="panel_summary">%1$s, %2$s</string>
+
+    <!-- Panel -->
+    <string name="rename">Rename</string>
+    <string name="rename_panel">Rename panel</string>
+    <string name="delete_panel">Delete panel</string>
+    <string name="delete_panel_confirm">Delete %1$s? Widgets that show it will ask for a new panel.</string>
+    <string name="add_button">Add button</string>
+    <string name="panel_empty">No buttons yet. Add one for a device, such as a light or a lock, or for a flow.</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+
+    <!-- What a button does -->
+    <string name="does_toggle">Switches %1$s on and off</string>
+    <string name="does_toggle_lock">Locks and unlocks</string>
+    <string name="does_turn_on">Turns %1$s on</string>
+    <string name="does_turn_off">Turns %1$s off</string>
+    <string name="does_lock">Locks</string>
+    <string name="does_unlock">Unlocks</string>
+    <string name="does_press">Presses %1$s</string>
+    <plurals name="does_press_times">
+        <item quantity="one">Presses %2$s once</item>
+        <item quantity="other">Presses %2$s %1$d times</item>
+    </plurals>
+    <string name="does_set">Sets %1$s to %2$s</string>
+    <string name="does_raise">Raises %1$s by %2$s</string>
+    <string name="does_lower">Lowers %1$s by %2$s</string>
+    <string name="does_slider">Slider for %1$s</string>
+    <string name="does_rocker">Down and up buttons for %1$s</string>
+    <string name="does_flow">Starts a flow</string>
+    <string name="does_advanced_flow">Starts an advanced flow</string>
+
+    <!-- Choices in the editor -->
+    <string name="option_toggle">On and off</string>
+    <string name="option_toggle_lock">Lock and unlock</string>
+    <string name="option_turn_on">Turn on</string>
+    <string name="option_turn_off">Turn off</string>
+    <string name="option_lock">Lock</string>
+    <string name="option_unlock">Unlock</string>
+    <string name="option_press">Press</string>
+    <string name="option_slider">Slider</string>
+    <string name="option_step_up">Up by %1$s</string>
+    <string name="option_step_down">Down by %1$s</string>
+    <string name="option_set">Set to %1$s</string>
+    <string name="option_rocker">%1$s down and up</string>
+    <string name="option_rocker_step">%1$s down and up by %2$s</string>
+    <string name="label_on">on</string>
+    <string name="label_off">off</string>
+
+    <!-- Capability names -->
+    <string name="cap_onoff">power</string>
+    <string name="cap_dim">brightness</string>
+    <string name="cap_locked">the lock</string>
+    <string name="cap_volume_set">volume</string>
+    <string name="cap_volume_up">volume up</string>
+    <string name="cap_volume_down">volume down</string>
+    <string name="cap_volume_mute">mute</string>
+    <string name="cap_target_temperature">target temperature</string>
+    <string name="cap_windowcoverings_set">position</string>
+
+    <!-- Tile editor -->
+    <string name="choose_action">Choose what the button does</string>
+    <string name="devices">Devices</string>
+    <string name="flows">Flows</string>
+    <string name="advanced_flow">Advanced flow</string>
+    <string name="zone_other">Other</string>
+    <string name="no_devices">No devices found.</string>
+    <string name="no_flows">No flows found. Only flows that start with "This flow is started" can be started from a button.</string>
+    <string name="unavailable">Unavailable</string>
+    <string name="expand">Expand</string>
+    <string name="collapse">Collapse</string>
+    <string name="nothing_to_control">This device has nothing a button can control.</string>
+    <string name="combined">Down and up</string>
+    <string name="button_title">Button</string>
+    <string name="delete_button">Delete button</string>
+    <string name="delete_button_confirm">Delete %1$s?</string>
+    <string name="label">Label</string>
+    <string name="change_action">Change action</string>
+    <string name="presses_per_tap">Presses per tap</string>
+    <string name="fewer">Fewer</string>
+    <string name="more">More</string>
+    <string name="width">Width</string>
+    <string name="width_full">Full row</string>
+    <string name="width_3">3 tiles</string>
+    <string name="width_2">2 tiles</string>
+    <string name="width_hint">At most this wide. A narrower widget fits fewer.</string>
+    <string name="icon">Icon</string>
+
+    <!-- Icons -->
+    <string name="icon_power">Power</string>
+    <string name="icon_light">Light</string>
+    <string name="icon_light_off">Light off</string>
+    <string name="icon_lock">Lock</string>
+    <string name="icon_unlock">Unlock</string>
+    <string name="icon_tv">TV</string>
+    <string name="icon_speaker">Speaker</string>
+    <string name="icon_volume_up">Volume up</string>
+    <string name="icon_volume_down">Volume down</string>
+    <string name="icon_volume_off">Mute</string>
+    <string name="icon_play">Play</string>
+    <string name="icon_pause">Pause</string>
+    <string name="icon_plus">Plus</string>
+    <string name="icon_minus">Minus</string>
+    <string name="icon_home">Home</string>
+    <string name="icon_flow">Flow</string>
+    <string name="icon_plug">Plug</string>
+    <string name="icon_thermostat">Thermostat</string>
+    <string name="icon_blinds">Blinds</string>
+
+    <!-- Connection -->
+    <string name="connect_title">Connect to Homey</string>
+    <string name="connect_step_1">1. Open the Homey web interface below, or the Homey app, and go to Settings &gt; API Keys.</string>
+    <string name="connect_step_2">2. Create a key with permission to view and control devices, view zones, and view and start flows.</string>
+    <string name="connect_step_3">3. Copy the key and paste it below.</string>
+    <string name="homey_address">Homey address</string>
+    <string name="homey_address_hint">Local IP. The app uses https when your network allows it.</string>
+    <string name="api_key">API key</string>
+    <string name="paste">Paste</string>
+    <string name="open_web">Open Homey web interface</string>
+    <string name="connecting">Connecting…</string>
+    <string name="test_and_save">Test and save</string>
+    <string name="searching">Searching the network for Homey…</string>
+    <string name="search_failed">Search failed: %1$s</string>
+    <string name="none_found">No Homey found on this network. Enter the address below.</string>
+    <string name="found">Found on this network:</string>
+    <string name="search_again">Search again</string>
+    <string name="local_network_rationale">To find your Homey and talk to it, the app needs access to devices on your local network. Nothing leaves your network.</string>
+    <string name="allow_and_search">Allow and search</string>
+    <string name="local_network_denied">The app needs local network access to reach the Homey.</string>
+    <plurals name="connected">
+        <item quantity="one">Connected to %2$s. %1$d device found.</item>
+        <item quantity="other">Connected to %2$s. %1$d devices found.</item>
+    </plurals>
+    <string name="missing_zones">The key cannot view zones, so devices are not grouped by room.</string>
+    <string name="missing_flows">The key cannot view flows, so buttons cannot start them.</string>
+
+    <!-- Widget configuration -->
+    <string name="choose_panel">Choose a panel</string>
+    <string name="connect_first">Connect to your Homey first, then make a panel of buttons.</string>
+    <string name="make_panel_first">Make a panel of buttons first.</string>
+    <string name="shown_now">Shown now</string>
+    <string name="edit_panels">Edit panels</string>
+    <string name="connect_to_homey">Connect to Homey</string>
 </resources>

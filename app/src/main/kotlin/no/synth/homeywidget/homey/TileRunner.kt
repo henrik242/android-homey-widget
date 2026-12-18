@@ -100,9 +100,19 @@ suspend fun HomeyClient.run(action: TileAction, known: HomeyDevice? = null): Lis
 suspend fun HomeyClient.setLevel(action: TileAction.Slider, state: CapabilityState?, fraction: Double): List<CapabilityChange> =
     execute(levelPlan(action, state, fraction))
 
-/** The capability the power button of a slider toggles: `onoff`, else `volume_mute`. */
+/** The capability the label of a slider toggles: `onoff`, else `volume_mute`. */
 fun powerCapability(device: HomeyDevice): String? =
     listOf("onoff", "volume_mute").firstOrNull { device.capabilitiesObj[it]?.setable == true }
+
+/** Whether [device] is on, from its power capability. `volume_mute` is true when the sound is off. */
+fun powerOn(device: HomeyDevice): Boolean? {
+    val power = powerCapability(device) ?: return null
+    val value = device.capabilitiesObj[power]?.booleanValue ?: return null
+    return if (power == "volume_mute") !value else value
+}
+
+/** True for volume capabilities, which get speaker icons. */
+fun isVolume(capabilityId: String): Boolean = capabilityId.substringAfterLast('.').startsWith("volume")
 
 /** [delta] added to the current value, on the capability's step grid and within its range. */
 fun stepValue(state: CapabilityState, delta: Double): Double {

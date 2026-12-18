@@ -2,7 +2,9 @@ package no.synth.homeywidget
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -18,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -30,6 +33,7 @@ import no.synth.homeywidget.ui.AppTheme
 import no.synth.homeywidget.ui.ConnectionTest
 import no.synth.homeywidget.ui.AppViewModel
 import no.synth.homeywidget.ui.ConnectionScreen
+import no.synth.homeywidget.ui.LocalNetworkAccess
 import no.synth.homeywidget.ui.PanelScreen
 import no.synth.homeywidget.ui.PanelsScreen
 import no.synth.homeywidget.ui.TileEditorScreen
@@ -95,6 +99,7 @@ private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
     }
 
     val context = LocalContext.current
+    val resources = LocalResources.current
     var hasLocalNetwork by remember { mutableStateOf(context.hasLocalNetworkAccess()) }
     LifecycleResumeEffect(Unit) {
         val now = context.hasLocalNetworkAccess()
@@ -103,6 +108,8 @@ private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
         hasLocalNetwork = now
         onPauseOrDispose {}
     }
+    // After a second denial Android stops asking, and only the system settings can grant it.
+    var deniedForever by rememberSaveable { mutableStateOf(false) }
     var afterGrant by remember { mutableStateOf<(() -> Unit)?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         hasLocalNetwork = granted
@@ -110,17 +117,28 @@ private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
             vm.refreshWidgets()
             afterGrant?.invoke()
         } else {
-            vm.connectionTest.value = ConnectionTest.Failed("The app needs local network access to reach the Homey.")
+            val activity = context as? ComponentActivity
+            deniedForever = activity?.shouldShowRequestPermissionRationale(LOCAL_NETWORK_PERMISSION) == false
+            vm.connectionTest.value = ConnectionTest.Failed(resources.getString(R.string.local_network_denied))
         }
         afterGrant = null
     }
     fun withLocalNetwork(block: () -> Unit) {
-        if (context.hasLocalNetworkAccess()) {
-            block()
-        } else {
-            afterGrant = block
-            permissionLauncher.launch(LOCAL_NETWORK_PERMISSION)
+        when {
+            context.hasLocalNetworkAccess() -> block()
+            deniedForever -> context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+            )
+            else -> {
+                afterGrant = block
+                permissionLauncher.launch(LOCAL_NETWORK_PERMISSION)
+            }
         }
+    }
+    val localNetwork = when {
+        hasLocalNetwork -> LocalNetworkAccess.GRANTED
+        deniedForever -> LocalNetworkAccess.OPEN_SETTINGS
+        else -> LocalNetworkAccess.ASK
     }
 
     val test by vm.connectionTest.collectAsStateWithLifecycle()
@@ -140,6 +158,7 @@ private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
             currentKey = null,
             test = test,
             discovery = discovery,
+            hasLocalNetwork = hasLocalNetwork,
             onSearch = { withLocalNetwork { vm.discoverHomeys() } },
             onConnect = { url, key -> withLocalNetwork { vm.connect(url, key) {} } },
             onBack = null,
@@ -150,10 +169,14 @@ private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
     when (val screen = stack.last()) {
         Screen.Panels -> PanelsScreen(
             config = config,
+            localNetwork = localNetwork,
+            keyUnreadable = remember(config.connection) { vm.keyUnreadable(config) },
+            canPinWidget = vm.canPinWidget,
             onOpenPanel = { go(Screen.PanelDetail(it)) },
             onAddPanel = { name -> vm.addPanel(name) { go(Screen.PanelDetail(it)) } },
             onEditConnection = { go(Screen.Connection) },
-            onAllowLocalNetwork = if (hasLocalNetwork) null else ({ withLocalNetwork {} }),
+            onAllowLocalNetwork = { withLocalNetwork {} },
+            onPinWidget = vm::pinWidget,
             snackbarHost = snackbar,
         )
         Screen.Connection -> ConnectionScreen(
@@ -161,6 +184,7 @@ private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
             currentKey = remember { vm.savedApiKey() },
             test = test,
             discovery = discovery,
+            hasLocalNetwork = hasLocalNetwork,
             onSearch = { withLocalNetwork { vm.discoverHomeys() } },
             onConnect = { url, key -> withLocalNetwork { vm.connect(url, key) { back() } } },
             onBack = { back() },

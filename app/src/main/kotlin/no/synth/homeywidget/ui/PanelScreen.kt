@@ -18,11 +18,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import no.synth.homeywidget.R
 import no.synth.homeywidget.model.Panel
-import no.synth.homeywidget.model.TileAction
 import no.synth.homeywidget.model.drawable
 
 @Composable
@@ -35,20 +36,21 @@ fun PanelScreen(
     onEditTile: (String) -> Unit,
     onMoveTile: (String, Int) -> Unit,
 ) {
+    val resources = LocalResources.current
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         topBar = {
             AppBar(panel.name, onBack) {
-                IconAction(R.drawable.ic_edit, "Rename") { renaming = true }
-                IconAction(R.drawable.ic_delete, "Delete panel") { deleting = true }
+                IconAction(R.drawable.ic_edit, stringResource(R.string.rename)) { renaming = true }
+                IconAction(R.drawable.ic_delete, stringResource(R.string.delete_panel)) { deleting = true }
             }
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onAddTile,
                 icon = { Icon(painterResource(R.drawable.ic_plus), null) },
-                text = { Text("Add button") },
+                text = { Text(stringResource(R.string.add_button)) },
             )
         },
     ) { padding ->
@@ -56,7 +58,7 @@ fun PanelScreen(
             if (panel.tiles.isEmpty()) {
                 item {
                     Text(
-                        "No buttons yet. Add one for a device, such as a light or a lock, or for a flow.",
+                        stringResource(R.string.panel_empty),
                         modifier = Modifier.padding(16.dp),
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -67,12 +69,12 @@ fun PanelScreen(
                     modifier = Modifier.clickable { onEditTile(tile.id) },
                     leadingContent = { Icon(painterResource(tile.icon.drawable()), null) },
                     headlineContent = { Text(tile.label) },
-                    supportingContent = { Text(describe(tile.action)) },
+                    supportingContent = { Text(describe(resources, tile.action)) },
                     trailingContent = {
                         Row {
-                            if (index > 0) IconAction(R.drawable.ic_arrow_up, "Move up") { onMoveTile(tile.id, -1) }
+                            if (index > 0) IconAction(R.drawable.ic_arrow_up, stringResource(R.string.move_up)) { onMoveTile(tile.id, -1) }
                             if (index < panel.tiles.lastIndex) {
-                                IconAction(R.drawable.ic_arrow_down, "Move down") { onMoveTile(tile.id, 1) }
+                                IconAction(R.drawable.ic_arrow_down, stringResource(R.string.move_down)) { onMoveTile(tile.id, 1) }
                             }
                         }
                     },
@@ -81,25 +83,16 @@ fun PanelScreen(
         }
     }
     if (renaming) {
-        NameDialog("Rename panel", panel.name, onDismiss = { renaming = false }) {
+        NameDialog(stringResource(R.string.rename_panel), panel.name, onDismiss = { renaming = false }) {
             renaming = false
             onRename(it)
         }
     }
     if (deleting) {
-        ConfirmDialog("Delete ${panel.name}? Widgets that show it will ask for a new panel.", { deleting = false }) {
+        ConfirmDialog(stringResource(R.string.delete_panel_confirm, panel.name), { deleting = false }) {
             deleting = false
             onDelete()
         }
     }
 }
 
-fun describe(action: TileAction): String = when (action) {
-    is TileAction.Toggle -> "Toggle ${action.capabilityId}"
-    is TileAction.SetValue -> "Set ${action.capabilityId} to ${action.value.content}" +
-        if (action.repeat > 1) ", ${action.repeat} times" else ""
-    is TileAction.Step -> "${if (action.delta >= 0) "Raise" else "Lower"} ${action.capabilityId} by ${kotlin.math.abs(action.delta)}"
-    is TileAction.Slider -> "Slider for ${action.capabilityId}"
-    is TileAction.Rocker -> "Down: ${describe(action.down)}. Up: ${describe(action.up)}"
-    is TileAction.Flow -> if (action.advanced) "Start advanced flow" else "Start flow"
-}

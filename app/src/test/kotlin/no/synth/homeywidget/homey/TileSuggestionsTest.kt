@@ -40,9 +40,9 @@ class TileSuggestionsTest {
 
     @Test
     fun offButtonsGetOffIcons() {
-        val lamp = suggestActions(devices.getValue("lamp1"), "onoff").single { it.description.startsWith("Turn off") }
+        val lamp = suggestActions(devices.getValue("lamp1"), "onoff").single { it.kind == OptionKind.TURN_OFF }
         assertEquals(TileIcon.LIGHT_OFF, lamp.icon)
-        val lock = suggestActions(devices.getValue("lock1"), "locked").single { it.description.startsWith("Turn off") }
+        val lock = suggestActions(devices.getValue("lock1"), "locked").single { it.kind == OptionKind.TURN_OFF }
         assertEquals(TileIcon.UNLOCK, lock.icon)
     }
 
