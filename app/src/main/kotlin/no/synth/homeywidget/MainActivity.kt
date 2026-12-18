@@ -180,7 +180,8 @@ private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
             onAddPanel = { name -> vm.addPanel(name) { go(Screen.PanelDetail(it)) } },
             onEditConnection = { go(Screen.Connection) },
             onAllowLocalNetwork = { withLocalNetwork {} },
-            onPinWidget = vm::pinWidget,
+            // With one panel there is nothing to choose.
+            onPinWidget = { vm.pinWidget(config.panels.singleOrNull()?.id) },
             snackbarHost = snackbar,
         )
         Screen.Connection -> ConnectionScreen(

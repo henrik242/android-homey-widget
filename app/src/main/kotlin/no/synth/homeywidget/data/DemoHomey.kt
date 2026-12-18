@@ -189,7 +189,7 @@ class DemoHomey(private val names: DemoNames = DemoNames(), private val latencyM
         )
     }
 
-    /** A ready-made panel with one button of each kind. */
+    /** A ready-made panel with one button of each kind. "Movie time" is left for the user to add. */
     fun panel(): Panel = Panel(
         id = PANEL_ID,
         name = names.panel,
@@ -198,12 +198,14 @@ class DemoHomey(private val names: DemoNames = DemoNames(), private val latencyM
             Tile("demo-tv", names.tv, TileIcon.TV, TileAction.Toggle(TV, "onoff")),
             Tile("demo-door", names.frontDoor, TileIcon.LOCK, TileAction.Toggle(FRONT_DOOR, "locked")),
             Tile("demo-kitchen", names.kitchenLights, TileIcon.LIGHT, TileAction.Toggle(KITCHEN_LIGHTS, "onoff")),
+            Tile("demo-night", names.goodNight, TileIcon.FLOW, TileAction.Flow(GOOD_NIGHT, advanced = false)),
             Tile(
                 "demo-speaker", names.speaker, TileIcon.SPEAKER,
                 TileAction.Rocker(
                     TileAction.SetValue(SPEAKER, "volume_down", JsonPrimitive(true)),
                     TileAction.SetValue(SPEAKER, "volume_up", JsonPrimitive(true)),
                 ),
+                span = 2,
             ),
             Tile(
                 "demo-heat", names.heatPump, TileIcon.THERMOSTAT,
@@ -211,9 +213,8 @@ class DemoHomey(private val names: DemoNames = DemoNames(), private val latencyM
                     TileAction.Step(HEAT_PUMP, "target_temperature", -0.5),
                     TileAction.Step(HEAT_PUMP, "target_temperature", 0.5),
                 ),
+                span = 2,
             ),
-            Tile("demo-night", names.goodNight, TileIcon.FLOW, TileAction.Flow(GOOD_NIGHT, advanced = false)),
-            Tile("demo-movie", names.movieTime, TileIcon.PLAY, TileAction.Flow(MOVIE_TIME, advanced = false)),
         ),
     )
 

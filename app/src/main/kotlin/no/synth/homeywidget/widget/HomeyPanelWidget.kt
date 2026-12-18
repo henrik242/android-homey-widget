@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -78,6 +79,12 @@ import no.synth.homeywidget.ui.shortText
 
 class HomeyPanelWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
+
+    // Without sizes the picker preview is laid out at a sliver of the widget's width. The launcher
+    // picks the size that fits its preview box best.
+    override val previewSizeMode = SizeMode.Responsive(
+        setOf(DpSize(160.dp, 160.dp), DpSize(240.dp, 170.dp), DpSize(320.dp, 200.dp)),
+    )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = context.app

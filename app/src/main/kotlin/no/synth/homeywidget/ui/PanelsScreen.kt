@@ -128,12 +128,17 @@ fun PanelsScreen(
                     ListItem(
                         headlineContent = { Text(panel.name) },
                         supportingContent = {
+                            val buttons = pluralStringResource(R.plurals.panel_summary_buttons, panel.tiles.size, panel.tiles.size)
                             Text(
-                                stringResource(
-                                    R.string.panel_summary,
-                                    pluralStringResource(R.plurals.panel_summary_buttons, panel.tiles.size, panel.tiles.size),
-                                    pluralStringResource(R.plurals.panel_summary_widgets, widgets, widgets),
-                                )
+                                if (widgets == 0) {
+                                    buttons
+                                } else {
+                                    stringResource(
+                                        R.string.panel_summary,
+                                        buttons,
+                                        pluralStringResource(R.plurals.panel_summary_widgets, widgets, widgets),
+                                    )
+                                }
                             )
                         },
                     )

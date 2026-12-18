@@ -1,6 +1,8 @@
 package no.synth.homeywidget.ui
 
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.content.Intent
 import android.content.ComponentName
 import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.ViewModel
@@ -34,6 +36,7 @@ import no.synth.homeywidget.model.withoutPanel
 import no.synth.homeywidget.model.withoutTile
 import no.synth.homeywidget.widget.HomeyPanelWidget
 import no.synth.homeywidget.widget.HomeyWidgetReceiver
+import no.synth.homeywidget.widget.PinnedWidgetReceiver
 
 private const val DISCOVERY_MS = 10_000L
 
@@ -105,9 +108,20 @@ class AppViewModel(private val app: HomeyWidgetApplication) : ViewModel() {
 
     val canPinWidget: Boolean get() = AppWidgetManager.getInstance(app).isRequestPinAppWidgetSupported
 
-    /** Asks the launcher to add a widget; the configure screen then picks its panel. */
-    fun pinWidget() {
-        AppWidgetManager.getInstance(app).requestPinAppWidget(ComponentName(app, HomeyWidgetReceiver::class.java), null, null)
+    /**
+     * Asks the launcher to add a widget. With [panelId] the new widget shows that panel; without,
+     * it asks for one.
+     */
+    fun pinWidget(panelId: String?) {
+        // Mutable, so that the launcher can add the new widget id. The intent is explicit.
+        val callback = panelId?.let {
+            PendingIntent.getBroadcast(
+                app, 0,
+                Intent(app, PinnedWidgetReceiver::class.java).putExtra(PinnedWidgetReceiver.EXTRA_PANEL_ID, it),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+            )
+        }
+        AppWidgetManager.getInstance(app).requestPinAppWidget(ComponentName(app, HomeyWidgetReceiver::class.java), null, callback)
     }
 
     fun connect(baseUrl: String, apiKey: String, onDone: () -> Unit) {
