@@ -3,12 +3,16 @@ package no.synth.homeywidget.data
 import androidx.datastore.core.DataStoreFactory
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
 import no.synth.homeywidget.homey.DEVICES_JSON
@@ -33,26 +37,36 @@ class HomeyRepositoryTest {
     }
 
     private var failPut = false
+    private var holdPut: CompletableDeferred<Unit>? = null
+    private var now = 1_000_000L
+    private val requests = mutableListOf<HttpRequestData>()
+
+    private val lampToggle = Tile("t", "Lamp", TileIcon.LIGHT, TileAction.Toggle("lamp1", "onoff"))
 
     private fun TestScope.repository(): Pair<ConfigStore, HomeyRepository> {
         val store = ConfigStore(
             DataStoreFactory.create(AppConfigSerializer, scope = backgroundScope) { File(tmp.root, "config.json") }
         )
-        val repo = HomeyRepository(store, PlainCipher, engineFactory = {
+        val json = headersOf(HttpHeaders.ContentType, "application/json")
+        val repo = HomeyRepository(store, PlainCipher, clock = { now }, engineFactory = {
             MockEngine { req ->
+                requests += req
                 when {
-                    req.method == HttpMethod.Put && failPut -> respond("", HttpStatusCode.InternalServerError)
-                    req.method == HttpMethod.Put -> respond("null", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
-                    req.url.encodedPath != "/api/manager/devices/device/" -> respond(
-                        deviceJson(req.url.encodedPath.substringAfterLast('/')), HttpStatusCode.OK,
-                        headersOf(HttpHeaders.ContentType, "application/json"),
-                    )
-                    else -> respond(DEVICES_JSON, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                    req.method == HttpMethod.Put -> {
+                        holdPut?.await()
+                        if (failPut) respond("", HttpStatusCode.InternalServerError) else respond("null", HttpStatusCode.OK, json)
+                    }
+                    req.url.encodedPath != "/api/manager/devices/device/" ->
+                        respond(deviceJson(req.url.encodedPath.substringAfterLast('/')), HttpStatusCode.OK, json)
+                    else -> respond(DEVICES_JSON, HttpStatusCode.OK, json)
                 }
             }
         })
         return store to repo
     }
+
+    private fun HomeyRepository.onoff() =
+        snapshot.value.devices.getValue("lamp1").capabilitiesObj.getValue("onoff").booleanValue
 
     @Test
     fun configRoundTripsThroughJson() {
@@ -86,22 +100,65 @@ class HomeyRepositoryTest {
     }
 
     @Test
-    fun runUpdatesSnapshotOptimistically() = runTest {
+    fun freshStateSkipsTheRead() = runTest {
         val (_, repo) = repository()
         repo.saveConnection("10.0.0.2", "k")
         repo.refresh()
-        repo.run(Tile("t", "Lamp", TileIcon.LIGHT, TileAction.Toggle("lamp1", "onoff")))
-        val onoff = repo.snapshot.value.devices.getValue("lamp1").capabilitiesObj.getValue("onoff")
-        assertEquals(false, onoff.booleanValue)
-        assertTrue(repo.snapshot.value.busyTiles.isEmpty())
+        requests.clear()
+        repo.run(lampToggle)
+        assertEquals(listOf(HttpMethod.Put), requests.map { it.method })
+        assertEquals(false, repo.onoff())
     }
 
     @Test
-    fun failedRunMarksTile() = runTest {
+    fun staleStateIsReadFirst() = runTest {
         val (_, repo) = repository()
         repo.saveConnection("10.0.0.2", "k")
+        repo.refresh()
+        now += 60_000
+        requests.clear()
+        repo.run(lampToggle)
+        assertEquals(listOf(HttpMethod.Get, HttpMethod.Put), requests.map { it.method })
+    }
+
+    @Test
+    fun expectedStateShowsBeforeHomeyAnswers() = runTest {
+        val (_, repo) = repository()
+        repo.saveConnection("10.0.0.2", "k")
+        repo.refresh()
+        holdPut = CompletableDeferred()
+        var shownEarly: Boolean? = null
+        val job = launch { repo.run(lampToggle) { shownEarly = repo.onoff() } }
+        runCurrent()
+        assertEquals(false, shownEarly)
+        assertTrue(repo.snapshot.value.busyTiles.isEmpty())
+        holdPut?.complete(Unit)
+        job.join()
+        assertEquals(false, repo.onoff())
+    }
+
+    @Test
+    fun failedRunRestoresStateAndMarksTile() = runTest {
+        val (_, repo) = repository()
+        repo.saveConnection("10.0.0.2", "k")
+        repo.refresh()
         failPut = true
-        repo.run(Tile("t", "Lamp", TileIcon.LIGHT, TileAction.Toggle("lamp1", "onoff")))
+        repo.run(lampToggle)
+        assertEquals(true, repo.onoff())
         assertEquals(setOf("t"), repo.snapshot.value.failedTiles)
+    }
+
+    @Test
+    fun refreshDuringCommandKeepsExpectedState() = runTest {
+        val (_, repo) = repository()
+        repo.saveConnection("10.0.0.2", "k")
+        repo.refresh()
+        holdPut = CompletableDeferred()
+        val job = launch { repo.run(lampToggle) }
+        runCurrent()
+        repo.refresh()
+        assertEquals(false, repo.onoff())
+        holdPut?.complete(Unit)
+        job.join()
     }
 }

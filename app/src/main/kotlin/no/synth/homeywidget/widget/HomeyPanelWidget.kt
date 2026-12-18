@@ -3,6 +3,8 @@ package no.synth.homeywidget.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.os.Process
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,6 +50,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import no.synth.homeywidget.MainActivity
 import no.synth.homeywidget.R
 import no.synth.homeywidget.app
@@ -328,17 +331,19 @@ private suspend fun tileFor(context: Context, glanceId: GlanceId, parameters: Ac
 
 class RunTileCallback : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        Timber.d("Tap received, process up %d ms", SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime())
         val tile = tileFor(context, glanceId, parameters) ?: return
-        context.app.homey.run(tile)
+        context.app.homey.run(tile) { HomeyPanelWidget().updateAll(context) }
         HomeyPanelWidget().updateAll(context)
     }
 }
 
 class SetLevelCallback : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        Timber.d("Level tap received, process up %d ms", SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime())
         val tile = tileFor(context, glanceId, parameters) ?: return
         val level = parameters[LevelKey] ?: return
-        context.app.homey.setLevel(tile, level)
+        context.app.homey.setLevel(tile, level) { HomeyPanelWidget().updateAll(context) }
         HomeyPanelWidget().updateAll(context)
     }
 }

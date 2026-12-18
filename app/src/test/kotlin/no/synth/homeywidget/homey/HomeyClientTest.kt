@@ -68,6 +68,13 @@ class HomeyClientTest {
     }
 
     @Test
+    fun knownStateSkipsTheRead() = runTest {
+        val lock: HomeyDevice = HomeyClient.json.decodeFromString(deviceJson("lock1"))
+        client().run(TileAction.Toggle("lock1", "locked"), known = lock)
+        assertEquals(listOf(HttpMethod.Put), requests.map { it.first.method })
+    }
+
+    @Test
     fun pressSetsTrue() = runTest {
         client().run(TileAction.SetValue("speaker1", "volume_up", JsonPrimitive(true)))
         assertEquals(1, requests.size)

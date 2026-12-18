@@ -11,54 +11,95 @@ const val REPEAT_GAP_MS = 250L
 /** A capability value a tile set, for updating the cached state without a refetch. */
 data class CapabilityChange(val deviceId: String, val capabilityId: String, val value: JsonPrimitive)
 
-/** Runs a tap on a tile. For a slider this is the power button. */
-suspend fun HomeyClient.run(action: TileAction): List<CapabilityChange> = when (action) {
-    is TileAction.Flow -> {
-        triggerFlow(action.flowId, action.advanced)
-        emptyList()
+/**
+ * What a tap does: the values to [send] ([repeat] times each), plus values Homey changes as a
+ * side effect ([implied]), such as `onoff` after `dim`.
+ */
+data class Plan(
+    val send: List<CapabilityChange>,
+    val implied: List<CapabilityChange> = emptyList(),
+    val repeat: Int = 1,
+) {
+    val all: List<CapabilityChange> get() = send + implied
+}
+
+/** True if planning [action] needs the current device state. */
+fun needsState(action: TileAction): Boolean =
+    action is TileAction.Toggle || action is TileAction.Step || action is TileAction.Slider
+
+/** The plan for a tap, from what is known about [device]. Null for flows, which set no capability. */
+fun plan(action: TileAction, device: HomeyDevice?): Plan? = when (action) {
+    is TileAction.Flow -> null
+    is TileAction.SetValue -> Plan(
+        listOf(CapabilityChange(action.deviceId, action.capabilityId, action.value)),
+        repeat = action.repeat.coerceIn(1, TileAction.MAX_REPEAT),
+    )
+    is TileAction.Toggle -> {
+        val current = device?.capabilitiesObj?.get(action.capabilityId)?.booleanValue ?: false
+        Plan(listOf(CapabilityChange(action.deviceId, action.capabilityId, JsonPrimitive(!current))))
     }
-    is TileAction.SetValue -> {
-        repeat(action.repeat.coerceIn(1, TileAction.MAX_REPEAT)) { i ->
-            if (i > 0) delay(REPEAT_GAP_MS)
-            setCapability(action.deviceId, action.capabilityId, action.value)
-        }
-        listOf(CapabilityChange(action.deviceId, action.capabilityId, action.value))
-    }
-    is TileAction.Toggle -> toggle(device(action.deviceId), action.capabilityId)
     is TileAction.Step -> {
-        val state = device(action.deviceId).capabilitiesObj[action.capabilityId]
+        val state = device?.capabilitiesObj?.get(action.capabilityId)
             ?: throw HomeyException("Device has no ${action.capabilityId}")
-        set(action.deviceId, action.capabilityId, JsonPrimitive(stepValue(state, action.delta)))
+        Plan(listOf(CapabilityChange(action.deviceId, action.capabilityId, JsonPrimitive(stepValue(state, action.delta)))))
     }
     is TileAction.Slider -> {
-        val device = device(action.deviceId)
-        val power = powerCapability(device) ?: throw HomeyException("${device.name} has no on/off")
-        toggle(device, power)
+        val power = device?.let(::powerCapability) ?: throw HomeyException("${device?.name ?: "Device"} has no on/off")
+        val current = device.capabilitiesObj[power]?.booleanValue ?: false
+        Plan(listOf(CapabilityChange(action.deviceId, power, JsonPrimitive(!current))))
     }
 }
 
-/** Sets a slider to [fraction] (0..1) of its capability range. */
-suspend fun HomeyClient.setLevel(action: TileAction.Slider, state: CapabilityState?, fraction: Double): List<CapabilityChange> {
+/** The plan for setting a slider to [fraction] (0..1) of its capability range. */
+fun levelPlan(action: TileAction.Slider, state: CapabilityState?, fraction: Double): Plan {
     val value = levelValue(state, fraction)
-    val changes = set(action.deviceId, action.capabilityId, JsonPrimitive(value))
+    val send = listOf(CapabilityChange(action.deviceId, action.capabilityId, JsonPrimitive(value)))
     // Homey turns a light on when its dim level is set above 0, and off at 0.
-    return if (action.capabilityId == "dim") changes + CapabilityChange(action.deviceId, "onoff", JsonPrimitive(value > 0))
-    else changes
+    val implied = if (action.capabilityId == "dim") {
+        listOf(CapabilityChange(action.deviceId, "onoff", JsonPrimitive(value > 0)))
+    } else {
+        emptyList()
+    }
+    return Plan(send, implied)
 }
+
+/** Sends a plan. Returns every value it changed. */
+suspend fun HomeyClient.execute(plan: Plan): List<CapabilityChange> {
+    plan.send.forEach { change ->
+        repeat(plan.repeat) { i ->
+            if (i > 0) delay(REPEAT_GAP_MS)
+            setCapability(change.deviceId, change.capabilityId, change.value)
+        }
+    }
+    return plan.all
+}
+
+/**
+ * Runs a tap on a tile. For a slider this is the power button. [known] is the device state to plan
+ * from; without it, the state is read from Homey first when the action needs it.
+ */
+suspend fun HomeyClient.run(action: TileAction, known: HomeyDevice? = null): List<CapabilityChange> {
+    if (action is TileAction.Flow) {
+        triggerFlow(action.flowId, action.advanced)
+        return emptyList()
+    }
+    val target = when (action) {
+        is TileAction.Toggle -> action.deviceId
+        is TileAction.Step -> action.deviceId
+        is TileAction.Slider -> action.deviceId
+        else -> null
+    }
+    val device = if (needsState(action) && known == null && target != null) device(target) else known
+    return execute(requireNotNull(plan(action, device)))
+}
+
+/** Sets a slider to [fraction] (0..1) of its capability range. */
+suspend fun HomeyClient.setLevel(action: TileAction.Slider, state: CapabilityState?, fraction: Double): List<CapabilityChange> =
+    execute(levelPlan(action, state, fraction))
 
 /** The capability the power button of a slider toggles: `onoff`, else `volume_mute`. */
 fun powerCapability(device: HomeyDevice): String? =
     listOf("onoff", "volume_mute").firstOrNull { device.capabilitiesObj[it]?.setable == true }
-
-private suspend fun HomeyClient.set(deviceId: String, capabilityId: String, value: JsonPrimitive): List<CapabilityChange> {
-    setCapability(deviceId, capabilityId, value)
-    return listOf(CapabilityChange(deviceId, capabilityId, value))
-}
-
-private suspend fun HomeyClient.toggle(device: HomeyDevice, capabilityId: String): List<CapabilityChange> {
-    val current = device.capabilitiesObj[capabilityId]?.booleanValue ?: false
-    return set(device.id, capabilityId, JsonPrimitive(!current))
-}
 
 fun stepValue(state: CapabilityState, delta: Double): Double {
     val current = state.numberValue ?: state.min ?: 0.0

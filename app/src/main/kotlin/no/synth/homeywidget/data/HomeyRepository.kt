@@ -8,14 +8,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonElement
 import no.synth.homeywidget.homey.CapabilityChange
 import no.synth.homeywidget.homey.HomeyClient
 import no.synth.homeywidget.homey.HomeyDevice
+import no.synth.homeywidget.homey.levelPlan
+import no.synth.homeywidget.homey.plan
 import no.synth.homeywidget.homey.run
 import no.synth.homeywidget.homey.setLevel
 import no.synth.homeywidget.model.HomeyConnection
 import no.synth.homeywidget.model.Tile
 import no.synth.homeywidget.model.TileAction
+import no.synth.homeywidget.model.deviceCapability
 import timber.log.Timber
 
 data class HomeySnapshot(
@@ -36,6 +40,8 @@ class HomeyRepository(
     val snapshot: StateFlow<HomeySnapshot> = _snapshot
 
     private val refreshLock = Mutex()
+    private val pending = mutableMapOf<String, List<CapabilityChange>>()
+    @Volatile private var lastWriteAt = 0L
     private var cached: Pair<HomeyConnection, HomeyClient>? = null
 
     @Synchronized
@@ -69,36 +75,64 @@ class HomeyRepository(
         val client = client() ?: return@withLock
         try {
             val devices = client.devices()
-            _snapshot.update { it.copy(devices = devices, updatedAt = clock(), error = null) }
+            // A command still in flight wins over what Homey reported before it arrived.
+            val inFlight = synchronized(pending) { pending.values.flatten() }
+            _snapshot.update { it.copy(devices = devices, updatedAt = clock(), error = null).withChanges(inFlight) }
         } catch (e: Exception) {
             Timber.w(e, "Refresh failed")
             _snapshot.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
         }
     }
 
-    /** A tap on [tile]. */
-    suspend fun run(tile: Tile) = runTile(tile) { client -> client.run(tile.action) }
+    /** A tap on [tile]. [onShown] runs once the expected result is in [snapshot], before Homey answers. */
+    suspend fun run(tile: Tile, onShown: suspend () -> Unit = {}) {
+        val action = tile.action
+        val cached = action.deviceCapability?.let { _snapshot.value.devices[it.first] }
+        // The guess for the widget may use old state; the command only uses fresh state.
+        val guess = runCatching { plan(action, cached) }.getOrNull()
+        val fresh = cached?.takeIf { isFresh() }
+        runTile(tile, guess?.all.orEmpty(), onShown) { client -> client.run(action, fresh) }
+    }
 
     /** A tap on segment [fraction] (0..1) of a slider tile. */
-    suspend fun setLevel(tile: Tile, fraction: Double) {
+    suspend fun setLevel(tile: Tile, fraction: Double, onShown: suspend () -> Unit = {}) {
         val action = tile.action as? TileAction.Slider ?: return
         val state = _snapshot.value.devices[action.deviceId]?.capabilitiesObj?.get(action.capabilityId)
-        runTile(tile) { client ->
+        val guess = state?.let { levelPlan(action, it, fraction).all }.orEmpty()
+        runTile(tile, guess, onShown) { client ->
             // Without a cached range, read it before scaling the level.
             val range = state ?: client.device(action.deviceId).capabilitiesObj[action.capabilityId]
             client.setLevel(action, range, fraction)
         }
     }
 
-    private suspend fun runTile(tile: Tile, block: suspend (HomeyClient) -> List<CapabilityChange>) {
+    private fun isFresh() = clock() - maxOf(_snapshot.value.updatedAt, lastWriteAt) < FRESH_MS
+
+    private suspend fun runTile(
+        tile: Tile,
+        expected: List<CapabilityChange>,
+        onShown: suspend () -> Unit,
+        block: suspend (HomeyClient) -> List<CapabilityChange>,
+    ) {
+        val start = System.nanoTime()
         val client = client() ?: return
-        _snapshot.update { it.copy(busyTiles = it.busyTiles + tile.id, failedTiles = it.failedTiles - tile.id) }
+        val before = _snapshot.value
+        // Show the expected result now; only tiles without one show "...".
+        val shown = expected.filter { c -> before.devices[c.deviceId]?.capabilitiesObj?.get(c.capabilityId)?.getable == true }
+        synchronized(pending) { pending[tile.id] = shown }
+        _snapshot.update { snap ->
+            snap.withChanges(shown).copy(
+                busyTiles = if (shown.isEmpty()) snap.busyTiles + tile.id else snap.busyTiles,
+                failedTiles = snap.failedTiles - tile.id,
+            )
+        }
+        onShown()
         try {
             val changes = block(client)
-            _snapshot.update { snap ->
-                changes.fold(snap) { acc, c -> acc.withValue(c.deviceId, c.capabilityId, c.value) }
-                    .copy(busyTiles = snap.busyTiles - tile.id)
-            }
+            Timber.d("Tile %s: done in %d ms", tile.label, (System.nanoTime() - start) / 1_000_000)
+            synchronized(pending) { pending.remove(tile.id) }
+            lastWriteAt = clock()
+            _snapshot.update { it.withChanges(changes).copy(busyTiles = it.busyTiles - tile.id) }
             // A flow can change any device, so pick up its effects.
             if (tile.action is TileAction.Flow) {
                 delay(1_500)
@@ -106,7 +140,10 @@ class HomeyRepository(
             }
         } catch (e: Exception) {
             Timber.w(e, "Tile ${tile.label} failed")
-            _snapshot.update { it.copy(busyTiles = it.busyTiles - tile.id, failedTiles = it.failedTiles + tile.id) }
+            synchronized(pending) { pending.remove(tile.id) }
+            _snapshot.update { snap ->
+                snap.restore(before, shown).copy(busyTiles = snap.busyTiles - tile.id, failedTiles = snap.failedTiles + tile.id)
+            }
         }
     }
 
@@ -121,9 +158,22 @@ class HomeyRepository(
     }
 }
 
-private fun HomeySnapshot.withValue(deviceId: String, capabilityId: String, value: kotlinx.serialization.json.JsonPrimitive): HomeySnapshot {
+private fun HomeySnapshot.withValue(deviceId: String, capabilityId: String, value: JsonElement): HomeySnapshot {
     val device = devices[deviceId] ?: return this
     val state = device.capabilitiesObj[capabilityId] ?: return this
     val updated = device.copy(capabilitiesObj = device.capabilitiesObj + (capabilityId to state.copy(value = value)))
     return copy(devices = devices + (deviceId to updated))
 }
+
+private fun HomeySnapshot.withChanges(changes: List<CapabilityChange>): HomeySnapshot =
+    changes.fold(this) { acc, c -> acc.withValue(c.deviceId, c.capabilityId, c.value) }
+
+/** Puts back the values [changes] replaced, as they were in [before]. */
+private fun HomeySnapshot.restore(before: HomeySnapshot, changes: List<CapabilityChange>): HomeySnapshot =
+    changes.fold(this) { acc, c ->
+        val old = before.devices[c.deviceId]?.capabilitiesObj?.get(c.capabilityId)?.value ?: return@fold acc
+        acc.withValue(c.deviceId, c.capabilityId, old)
+    }
+
+/** How long fetched or written state is trusted for planning a toggle or step. */
+private const val FRESH_MS = 15_000L
