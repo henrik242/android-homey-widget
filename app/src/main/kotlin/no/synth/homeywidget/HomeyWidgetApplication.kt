@@ -2,19 +2,23 @@ package no.synth.homeywidget
 
 import android.app.Application
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
+import android.os.LocaleList
 import androidx.core.content.edit
 import androidx.glance.appwidget.GlanceAppWidgetManager
-import kotlinx.coroutines.launch
-import no.synth.homeywidget.widget.HomeyWidgetReceiver
+import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import no.synth.homeywidget.data.ConfigStore
 import no.synth.homeywidget.data.HomeyDiscovery
 import no.synth.homeywidget.data.HomeyRepository
 import no.synth.homeywidget.data.KeystoreSecretCipher
 import no.synth.homeywidget.data.hasLocalNetworkAccess
+import no.synth.homeywidget.widget.HomeyPanelWidget
+import no.synth.homeywidget.widget.HomeyWidgetReceiver
 import timber.log.Timber
 
 class HomeyWidgetApplication : Application() {
@@ -27,8 +31,20 @@ class HomeyWidgetApplication : Application() {
     }
     val discovery by lazy { HomeyDiscovery(this) }
 
+    private var locales: LocaleList? = null
+
+    /** A new app language reaches the widgets here; they draw their text in the app's language. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (newConfig.locales != locales) {
+            locales = newConfig.locales
+            appScope.launch { HomeyPanelWidget().updateAll(this@HomeyWidgetApplication) }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
+        locales = resources.configuration.locales
         if (BuildConfig.DEBUG) Timber.plant(Timber.DebugTree())
         publishWidgetPreview()
     }

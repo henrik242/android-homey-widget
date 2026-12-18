@@ -47,7 +47,6 @@
     <string name="clear">Tøm</string>
     <string name="search">Søk</string>
 
-    <string name="connection">Tilkobling</string>
     <string name="new_panel">Nytt panel</string>
     <string name="panels_intro">Et panel er et sett med knapper. Legg Homey Widget på startskjermen og velg et panel for den. Flere widgeter kan vise samme panel.</string>
     <string name="panels_empty">Start med et panel, for eksempel «Stue», og legg til knapper for lys, låser, høyttalere og flows.</string>
@@ -171,6 +170,10 @@
     <string name="icon_thermostat">Termostat</string>
     <string name="icon_blinds">Persienner</string>
 
+    <string name="settings">Innstillinger</string>
+    <string name="language">Språk</string>
+    <string name="language_system">Telefonens</string>
+    <string name="homey_connection">Tilkobling til Homey</string>
     <string name="connect_title">Koble til Homey</string>
     <string name="connect_step_1">1. Åpne Homeys nettgrensesnitt nedenfor, eller Homey-appen, og gå til API-nøkler i innstillingene.</string>
     <string name="connect_step_2">2. Lag en nøkkel som kan se og styre enheter, se soner, og se og starte flows.</string>

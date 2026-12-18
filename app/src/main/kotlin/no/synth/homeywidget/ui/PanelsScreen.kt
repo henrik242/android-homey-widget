@@ -56,7 +56,7 @@ fun PanelsScreen(
     Scaffold(
         topBar = {
             AppBar(stringResource(R.string.panels_title)) {
-                IconAction(R.drawable.ic_settings, stringResource(R.string.connection), onEditConnection)
+                IconAction(R.drawable.ic_settings, stringResource(R.string.settings), onEditConnection)
             }
         },
         snackbarHost = { SnackbarHost(snackbarHost) },

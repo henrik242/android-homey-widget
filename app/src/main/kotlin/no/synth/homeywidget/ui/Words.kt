@@ -19,7 +19,7 @@ fun capabilityName(res: Resources, capabilityId: String): String = when (capabil
     "onoff" -> res.getString(R.string.cap_onoff)
     "dim" -> res.getString(R.string.cap_dim)
     "locked" -> res.getString(R.string.cap_locked)
-    "volume_set" -> res.getString(R.string.cap_volume_set)
+    "volume", "volume_set" -> res.getString(R.string.cap_volume_set)
     "volume_up" -> res.getString(R.string.cap_volume_up)
     "volume_down" -> res.getString(R.string.cap_volume_down)
     "volume_mute" -> res.getString(R.string.cap_volume_mute)

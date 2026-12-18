@@ -13,6 +13,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -63,11 +69,18 @@ fun ConnectionScreen(
         discovery.found.singleOrNull()?.let { if (url.isBlank()) url = it.address }
     }
     val context = LocalContext.current
-    Scaffold(topBar = { AppBar(stringResource(R.string.connect_title), onBack) }) { padding ->
+    // Opened from the panels it is the settings screen; on first run only the connection.
+    val settings = onBack != null
+    Scaffold(topBar = { AppBar(stringResource(if (settings) R.string.settings else R.string.connect_title), onBack) }) { padding ->
         Column(
             modifier = Modifier.padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            LanguageChoice()
+            if (settings) {
+                HorizontalDivider()
+                Text(stringResource(R.string.homey_connection), style = MaterialTheme.typography.titleSmall)
+            }
             DiscoveryPanel(discovery, hasLocalNetwork, selected = url, onPick = { url = it.address }, onSearch = onSearch)
             OutlinedTextField(
                 value = url,
@@ -118,6 +131,25 @@ fun ConnectionScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(stringResource(if (test == ConnectionTest.Running) R.string.connecting else R.string.test_and_save))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LanguageChoice() {
+    val context = LocalContext.current
+    val current = remember { AppLanguage.current(context) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.language), style = MaterialTheme.typography.titleSmall)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            AppLanguage.entries.forEachIndexed { i, language ->
+                SegmentedButton(
+                    selected = language == current,
+                    onClick = { if (language != current) AppLanguage.set(context, language) },
+                    shape = SegmentedButtonDefaults.itemShape(i, AppLanguage.entries.size),
+                ) { Text(stringResource(language.label)) }
             }
         }
     }

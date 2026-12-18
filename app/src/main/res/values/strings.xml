@@ -51,7 +51,6 @@
 
     <!-- Panels -->
     <string name="panels_title" translatable="false">Homey Widget</string>
-    <string name="connection">Connection</string>
     <string name="new_panel">New panel</string>
     <string name="panels_intro">A panel is a set of buttons. Add the Homey Widget to your home screen and choose a panel for it. Several widgets can show the same panel.</string>
     <string name="panels_empty">Start with a panel, for example "Living room", and add buttons for lights, locks, speakers and flows.</string>
@@ -181,6 +180,14 @@
     <string name="icon_plug">Plug</string>
     <string name="icon_thermostat">Thermostat</string>
     <string name="icon_blinds">Blinds</string>
+
+    <!-- Settings -->
+    <string name="settings">Settings</string>
+    <string name="language">Language</string>
+    <string name="language_system">Phone</string>
+    <string name="language_english" translatable="false">English</string>
+    <string name="language_norwegian" translatable="false">Norsk</string>
+    <string name="homey_connection">Homey connection</string>
 
     <!-- Connection -->
     <string name="connect_title">Connect to Homey</string>
