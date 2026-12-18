@@ -75,6 +75,10 @@ class HomeyRepositoryTest {
                 Tile("t1", "Vol +", TileIcon.VOLUME_UP, TileAction.Step("d", "volume_set", 0.05)),
                 Tile("t2", "Lys", TileIcon.LIGHT, TileAction.SetValue("d", "onoff", JsonPrimitive(true))),
                 Tile("t3", "Kino", TileIcon.FLOW, TileAction.Flow("f", advanced = true)),
+                Tile("t4", "Vol", TileIcon.SPEAKER, TileAction.Rocker(
+                    TileAction.SetValue("d", "volume_down", JsonPrimitive(true), repeat = 3),
+                    TileAction.SetValue("d", "volume_up", JsonPrimitive(true), repeat = 3),
+                )),
             ))),
             widgetPanels = mapOf(42 to "p"),
         )
@@ -108,6 +112,17 @@ class HomeyRepositoryTest {
         repo.run(lampToggle)
         assertEquals(listOf(HttpMethod.Put), requests.map { it.method })
         assertEquals(false, repo.onoff())
+    }
+
+    @Test
+    fun rockerRunsOneHalf() = runTest {
+        val (_, repo) = repository()
+        repo.saveConnection("10.0.0.2", "k")
+        val down = TileAction.SetValue("speaker1", "volume_down", JsonPrimitive(true), repeat = 2)
+        val tile = Tile("r", "Vol", TileIcon.SPEAKER, TileAction.Rocker(down, down.copy(capabilityId = "volume_up")))
+        repo.run(tile, down)
+        assertEquals(List(2) { "/api/manager/devices/device/speaker1/capability/volume_down" }, requests.map { it.url.encodedPath })
+        assertTrue(repo.snapshot.value.failedTiles.isEmpty())
     }
 
     @Test

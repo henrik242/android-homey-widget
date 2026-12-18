@@ -100,5 +100,6 @@ fun describe(action: TileAction): String = when (action) {
         if (action.repeat > 1) ", ${action.repeat} times" else ""
     is TileAction.Step -> "${if (action.delta >= 0) "Raise" else "Lower"} ${action.capabilityId} by ${kotlin.math.abs(action.delta)}"
     is TileAction.Slider -> "Slider for ${action.capabilityId}"
+    is TileAction.Rocker -> "Down: ${describe(action.down)}. Up: ${describe(action.up)}"
     is TileAction.Flow -> if (action.advanced) "Start advanced flow" else "Start flow"
 }

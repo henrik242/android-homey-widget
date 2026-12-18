@@ -65,6 +65,20 @@ class TileSuggestionsTest {
     }
 
     @Test
+    fun pressPairsAndRangesBecomeRockers() {
+        val rockers = suggestRockers(devices.getValue("speaker1")).map { it.action as TileAction.Rocker }
+        assertEquals(
+            TileAction.Rocker(
+                TileAction.SetValue("speaker1", "volume_down", JsonPrimitive(true)),
+                TileAction.SetValue("speaker1", "volume_up", JsonPrimitive(true)),
+            ),
+            rockers[0],
+        )
+        assertEquals(TileAction.Rocker(TileAction.Step("speaker1", "volume_set", -0.05), TileAction.Step("speaker1", "volume_set", 0.05)), rockers[1])
+        assertTrue(suggestRockers(devices.getValue("lock1")).isEmpty())
+    }
+
+    @Test
     fun readOnlyCapabilityOffersNothing() {
         assertTrue(suggestActions(devices.getValue("lock1"), "measure_battery").isEmpty())
     }

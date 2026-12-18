@@ -37,12 +37,14 @@ import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
+import androidx.glance.layout.RowScope
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
+import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
@@ -88,6 +90,7 @@ class HomeyPanelWidget : GlanceAppWidget() {
 
 private val TileIdKey = ActionParameters.Key<String>("tileId")
 private val LevelKey = ActionParameters.Key<Double>("level")
+private val SideKey = ActionParameters.Key<String>("side")
 
 @Composable
 private fun WidgetContent(context: Context, widgetId: Int, config: AppConfig, snapshot: HomeySnapshot) {
@@ -133,30 +136,34 @@ private fun Message(text: String, modifier: GlanceModifier) {
     )
 }
 
-/** Rows of the grid: up to [columns] tiles, or one slider. */
+/** Grid columns [tile] takes: 1 for a button, its span (at most the row) for a slider or rocker. */
+internal fun tileSpan(tile: Tile, columns: Int): Int =
+    if (tile.isWide) (tile.span ?: columns).coerceIn(1, columns) else 1
+
+/** Tiles packed into rows of [columns], in order; a tile that does not fit starts a new row. */
 internal fun layoutRows(tiles: List<Tile>, columns: Int): List<List<Tile>> {
     val rows = mutableListOf<List<Tile>>()
     var current = mutableListOf<Tile>()
+    var used = 0
     for (tile in tiles) {
-        if (tile.action is TileAction.Slider) {
-            if (current.isNotEmpty()) rows += current
-            rows += listOf(tile)
+        val span = tileSpan(tile, columns)
+        if (used + span > columns) {
+            rows += current
             current = mutableListOf()
-        } else {
-            current += tile
-            if (current.size == columns) {
-                rows += current
-                current = mutableListOf()
-            }
+            used = 0
         }
+        current += tile
+        used += span
     }
     if (current.isNotEmpty()) rows += current
     return rows
 }
 
+/** Level segments: 10 on a full row, 5 (25% apart) on a narrower slider so they stay tappable. */
+internal fun sliderSegments(span: Int, columns: Int): Int = if (span >= columns) 10 else 5
+
 private val TileWidth = 72.dp
 private val TileHeight = 72.dp
-private const val SliderSegments = 10
 
 /** Segment [i] of [count] (1-based) sets an even step from 0 to 1, so the first one is 0%. */
 internal fun segmentLevel(i: Int, count: Int): Double = (i - 1).toDouble() / (count - 1)
@@ -170,6 +177,7 @@ private fun PanelGrid(panel: Panel, snapshot: HomeySnapshot) {
     val size = LocalSize.current
     val showHeader = size.height >= 140.dp
     val columns = ((size.width - 12.dp) / TileWidth).toInt().coerceAtLeast(1)
+    val cell = (size.width - 12.dp) / columns
     val rows = layoutRows(panel.tiles, columns)
     Column(modifier = GlanceModifier.fillMaxSize()) {
         if (showHeader) {
@@ -193,13 +201,17 @@ private fun PanelGrid(panel: Panel, snapshot: HomeySnapshot) {
         }
         LazyColumn(modifier = GlanceModifier.defaultWeight()) {
             items(rows, itemId = { row -> row.first().id.hashCode().toLong() }) { row ->
-                val only = row.singleOrNull()
-                if (only != null && only.action is TileAction.Slider) {
-                    SliderRow(only, only.action, snapshot)
-                } else {
-                    Row(modifier = GlanceModifier.fillMaxWidth()) {
-                        row.forEach { tile -> Box(GlanceModifier.defaultWeight()) { TileButton(tile, snapshot) } }
-                        repeat(columns - row.size) { Spacer(GlanceModifier.defaultWeight()) }
+                // Glance has only equal weights, so tiles get explicit widths in grid cells.
+                Row(modifier = GlanceModifier.fillMaxWidth()) {
+                    row.forEach { tile ->
+                        val width = cell * tileSpan(tile, columns)
+                        Box(GlanceModifier.width(width)) {
+                            when (val action = tile.action) {
+                                is TileAction.Slider -> SliderRow(tile, action, snapshot, sliderSegments(tileSpan(tile, columns), columns))
+                                is TileAction.Rocker -> RockerRow(tile, action, snapshot)
+                                else -> TileButton(tile, snapshot)
+                            }
+                        }
                     }
                 }
             }
@@ -250,10 +262,9 @@ private fun TileButton(tile: Tile, snapshot: HomeySnapshot) {
     }
 }
 
-/** Label with level on top (tap toggles power), a full-width bar of tappable 10% steps below. */
+/** Label with level on top (tap toggles power), a bar of [segments] tappable steps from 0 to 100% below. */
 @Composable
-private fun SliderRow(tile: Tile, action: TileAction.Slider, snapshot: HomeySnapshot) {
-    val segments = SliderSegments
+private fun SliderRow(tile: Tile, action: TileAction.Slider, snapshot: HomeySnapshot, segments: Int) {
     val device = snapshot.devices[action.deviceId]
     val state = device?.capabilitiesObj?.get(action.capabilityId)
     val power = device?.let(::powerCapability)
@@ -313,6 +324,62 @@ private fun SliderRow(tile: Tile, action: TileAction.Slider, snapshot: HomeySnap
     }
 }
 
+/** Label (with the value for a step) on top, like a slider, and a down half and an up half below. */
+@Composable
+private fun RockerRow(tile: Tile, action: TileAction.Rocker, snapshot: HomeySnapshot) {
+    val state = action.up.deviceCapability?.let { (device, capability) ->
+        snapshot.devices[device]?.capabilitiesObj?.get(capability)
+    }
+    val value = state?.takeIf { action.up is TileAction.Step }?.let(::formatValue)
+    val failed = tile.id in snapshot.failedTiles
+    val busy = tile.id in snapshot.busyTiles
+    val volume = (action.up.deviceCapability?.second ?: "").contains("volume")
+    Box(modifier = GlanceModifier.fillMaxWidth().padding(3.dp)) {
+        Column(
+            modifier = GlanceModifier.fillMaxWidth().background(GlanceTheme.colors.secondaryContainer).cornerRadius(16.dp)
+                .padding(6.dp),
+        ) {
+            Text(
+                text = when {
+                    busy -> "${tile.label}  ..."
+                    value != null -> "${tile.label}  $value"
+                    else -> tile.label
+                },
+                maxLines = 1,
+                modifier = GlanceModifier.fillMaxWidth().padding(horizontal = 2.dp),
+                style = TextStyle(
+                    color = if (failed) GlanceTheme.colors.error else GlanceTheme.colors.onSecondaryContainer,
+                    fontSize = 13.sp,
+                ),
+            )
+            Spacer(GlanceModifier.height(4.dp))
+            Row(modifier = GlanceModifier.fillMaxWidth()) {
+                RockerHalf(tile, "down", if (volume) R.drawable.ic_volume_down else R.drawable.ic_minus, "Down")
+                Spacer(GlanceModifier.width(6.dp))
+                RockerHalf(tile, "up", if (volume) R.drawable.ic_volume_up else R.drawable.ic_plus, "Up")
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.RockerHalf(tile: Tile, side: String, icon: Int, description: String) {
+    Box(
+        // Same colours as filled slider segments and active tiles.
+        modifier = GlanceModifier.defaultWeight().height(44.dp).background(GlanceTheme.colors.primary)
+            .cornerRadius(12.dp)
+            .clickable(actionRunCallback<RunTileCallback>(actionParametersOf(TileIdKey to tile.id, SideKey to side))),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            provider = ImageProvider(icon),
+            contentDescription = description,
+            colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimary),
+            modifier = GlanceModifier.size(24.dp),
+        )
+    }
+}
+
 @Composable
 private fun TileText(text: String, color: ColorProvider) {
     Text(
@@ -333,7 +400,13 @@ class RunTileCallback : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         Timber.d("Tap received, process up %d ms", SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime())
         val tile = tileFor(context, glanceId, parameters) ?: return
-        context.app.homey.run(tile) { HomeyPanelWidget().updateAll(context) }
+        val rocker = tile.action as? TileAction.Rocker
+        val action = when (parameters[SideKey]) {
+            "down" -> rocker?.down
+            "up" -> rocker?.up
+            else -> null
+        } ?: tile.action
+        context.app.homey.run(tile, action) { HomeyPanelWidget().updateAll(context) }
         HomeyPanelWidget().updateAll(context)
     }
 }

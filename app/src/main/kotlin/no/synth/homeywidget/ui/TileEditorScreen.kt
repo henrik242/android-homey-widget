@@ -13,6 +13,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,6 +52,7 @@ import no.synth.homeywidget.homey.deviceIcon
 import no.synth.homeywidget.homey.filterFlows
 import no.synth.homeywidget.homey.groupDevices
 import no.synth.homeywidget.homey.suggestActions
+import no.synth.homeywidget.homey.suggestRockers
 import no.synth.homeywidget.model.Tile
 import no.synth.homeywidget.model.TileAction
 import no.synth.homeywidget.model.TileIcon
@@ -213,8 +218,10 @@ private fun ZoneHeader(group: DeviceGroup, open: Boolean, onToggle: () -> Unit) 
 
 @Composable
 private fun CapabilityList(device: HomeyDevice, onPicked: (ActionOption) -> Unit) {
-    val groups = device.capabilities.ifEmpty { device.capabilitiesObj.keys.toList() }
-        .mapNotNull { id -> suggestActions(device, id).takeIf { it.isNotEmpty() }?.let { id to it } }
+    val rockers = suggestRockers(device)
+    val groups = listOfNotNull(rockers.takeIf { it.isNotEmpty() }?.let { COMBINED to it }) +
+        device.capabilities.ifEmpty { device.capabilitiesObj.keys.toList() }
+            .mapNotNull { id -> suggestActions(device, id).takeIf { it.isNotEmpty() }?.let { id to it } }
     if (groups.isEmpty()) {
         Text("This device has nothing a button can control.", Modifier.padding(16.dp))
         return
@@ -224,7 +231,7 @@ private fun CapabilityList(device: HomeyDevice, onPicked: (ActionOption) -> Unit
             item(key = capabilityId) {
                 val title = device.capabilitiesObj[capabilityId]?.title ?: capabilityId
                 Text(
-                    "$title ($capabilityId)",
+                    if (capabilityId == COMBINED) "Combined down/up" else "$title ($capabilityId)",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
@@ -242,12 +249,39 @@ private fun CapabilityList(device: HomeyDevice, onPicked: (ActionOption) -> Unit
     }
 }
 
+private const val COMBINED = "\u0000combined"
+
 /** A press-only capability (`volume_up` on an IR device), the only kind where repeating makes sense. */
 private fun isButton(action: TileAction, devices: Loadable<List<HomeyDevice>>): Boolean {
+    if (action is TileAction.Rocker) return isButton(action.up, devices)
     if (action !is TileAction.SetValue) return false
     val list = (devices as? Loadable.Loaded)?.value ?: return action.repeat > 1
     val state = list.firstOrNull { it.id == action.deviceId }?.capabilitiesObj?.get(action.capabilityId)
     return state?.type == "boolean" && !state.getable
+}
+
+/** Full row, or at most 3 or 2 grid columns. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WidthChoice(span: Int?, onChange: (Int?) -> Unit) {
+    val options = listOf(null to "Full row", 3 to "3 tiles", 2 to "2 tiles")
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Width", style = MaterialTheme.typography.titleSmall)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { i, (value, label) ->
+                SegmentedButton(
+                    selected = span == value,
+                    onClick = { onChange(value) },
+                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                ) { Text(label) }
+            }
+        }
+        Text(
+            "At most this wide; a narrower widget fits fewer.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable
@@ -299,6 +333,16 @@ private fun TileDetails(
             val action = tile.action
             if (isButton && action is TileAction.SetValue) {
                 RepeatStepper(action.repeat) { onChange(tile.copy(action = action.copy(repeat = it))) }
+            }
+            val down = (action as? TileAction.Rocker)?.down as? TileAction.SetValue
+            val up = (action as? TileAction.Rocker)?.up as? TileAction.SetValue
+            if (isButton && down != null && up != null) {
+                RepeatStepper(up.repeat) { n ->
+                    onChange(tile.copy(action = TileAction.Rocker(down.copy(repeat = n), up.copy(repeat = n))))
+                }
+            }
+            if (tile.isWide) {
+                WidthChoice(tile.span) { onChange(tile.copy(span = it)) }
             }
             Text("Icon", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

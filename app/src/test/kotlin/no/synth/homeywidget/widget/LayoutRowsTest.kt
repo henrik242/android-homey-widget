@@ -12,10 +12,34 @@ class LayoutRowsTest {
     private fun slider(id: String) = Tile(id, id, TileIcon.LIGHT, TileAction.Slider("d", "dim"))
 
     @Test
+    fun rockersTakeTheirOwnRow() {
+        val rocker = Tile("r", "r", TileIcon.SPEAKER, TileAction.Rocker(button("x").action, button("y").action))
+        val rows = layoutRows(listOf(button("a"), rocker, button("b")), columns = 3).map { row -> row.map { it.id } }
+        assertEquals(listOf(listOf("a"), listOf("r"), listOf("b")), rows)
+    }
+
+    @Test
     fun slidersTakeTheirOwnRow() {
         val tiles = listOf(button("a"), button("b"), slider("s"), button("c"), button("d"), button("e"), button("f"))
         val rows = layoutRows(tiles, columns = 3).map { row -> row.map { it.id } }
         assertEquals(listOf(listOf("a", "b"), listOf("s"), listOf("c", "d", "e"), listOf("f")), rows)
+    }
+
+    @Test
+    fun narrowWideTilesShareRows() {
+        val half = slider("s").copy(span = 2)
+        val rows = layoutRows(listOf(button("a"), half, button("b"), button("c"), half.copy(id = "t")), columns = 3)
+            .map { row -> row.map { it.id } }
+        assertEquals(listOf(listOf("a", "s"), listOf("b", "c"), listOf("t")), rows)
+        assertEquals(2, tileSpan(half, 3))
+        assertEquals(2, tileSpan(half.copy(span = 3), 2))
+        assertEquals(1, tileSpan(button("x").copy(span = 3), 3))
+    }
+
+    @Test
+    fun narrowSlidersGetFewerSegments() {
+        assertEquals(10, sliderSegments(3, 3))
+        assertEquals(5, sliderSegments(2, 3))
     }
 
     @Test

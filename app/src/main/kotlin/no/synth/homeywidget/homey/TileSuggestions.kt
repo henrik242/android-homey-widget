@@ -47,6 +47,44 @@ fun suggestActions(device: HomeyDevice, capabilityId: String): List<ActionOption
     }
 }
 
+/**
+ * Combined down/up buttons for a device: press-only pairs such as `volume_down`/`volume_up`, and
+ * steps for number capabilities with a range such as `volume_set`.
+ */
+fun suggestRockers(device: HomeyDevice): List<ActionOption> {
+    val caps = device.capabilitiesObj
+    val presses = caps.keys.filter { it.endsWith("_up") }.sorted().mapNotNull { up ->
+        val down = up.removeSuffix("_up") + "_down"
+        val upState = caps[up] ?: return@mapNotNull null
+        val downState = caps[down] ?: return@mapNotNull null
+        if (!upState.isPress() || !downState.isPress()) return@mapNotNull null
+        val base = up.removeSuffix("_up").substringAfterLast('.')
+        ActionOption(
+            "Down/up: ${down} / ${up}",
+            TileAction.Rocker(
+                down = TileAction.SetValue(device.id, down, JsonPrimitive(true)),
+                up = TileAction.SetValue(device.id, up, JsonPrimitive(true)),
+            ),
+            if (base == "volume") TileIcon.SPEAKER else TileIcon.PLUS,
+            if (base == "volume") device.name else "${device.name} ${base.replace('_', ' ')}",
+        )
+    }
+    val steps = caps.filter { (_, s) -> s.type == "number" && s.setable && s.min != null && s.max != null }
+        .keys.sorted().map { id ->
+            val state = caps.getValue(id)
+            val step = defaultStep(state)
+            ActionOption(
+                "Down/up by ${formatNumber(step)}: $id",
+                TileAction.Rocker(TileAction.Step(device.id, id, -step), TileAction.Step(device.id, id, step)),
+                if (id.startsWith("volume")) TileIcon.SPEAKER else iconFor(device, id),
+                device.name,
+            )
+        }
+    return presses + steps
+}
+
+private fun CapabilityState.isPress() = type == "boolean" && setable && !getable
+
 /** The icon for a "turn off" or "unlock" button. */
 fun offIcon(icon: TileIcon): TileIcon = when (icon) {
     TileIcon.LIGHT -> TileIcon.LIGHT_OFF

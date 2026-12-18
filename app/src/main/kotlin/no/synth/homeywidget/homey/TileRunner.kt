@@ -30,6 +30,8 @@ fun needsState(action: TileAction): Boolean =
 /** The plan for a tap, from what is known about [device]. Null for flows, which set no capability. */
 fun plan(action: TileAction, device: HomeyDevice?): Plan? = when (action) {
     is TileAction.Flow -> null
+    // A rocker runs one of its halves, never itself.
+    is TileAction.Rocker -> null
     is TileAction.SetValue -> Plan(
         listOf(CapabilityChange(action.deviceId, action.capabilityId, action.value)),
         repeat = action.repeat.coerceIn(1, TileAction.MAX_REPEAT),
@@ -83,6 +85,7 @@ suspend fun HomeyClient.run(action: TileAction, known: HomeyDevice? = null): Lis
         triggerFlow(action.flowId, action.advanced)
         return emptyList()
     }
+    if (action is TileAction.Rocker) throw HomeyException("A rocker runs its down or up half")
     val target = when (action) {
         is TileAction.Toggle -> action.deviceId
         is TileAction.Step -> action.deviceId

@@ -34,7 +34,11 @@ data class Tile(
     val label: String,
     val icon: TileIcon,
     val action: TileAction,
-)
+    /** Most grid columns a slider or rocker takes; null fills the row. */
+    val span: Int? = null,
+) {
+    val isWide: Boolean get() = action is TileAction.Slider || action is TileAction.Rocker
+}
 
 @Serializable
 sealed interface TileAction {
@@ -70,6 +74,11 @@ sealed interface TileAction {
     @SerialName("slider")
     data class Slider(val deviceId: String, val capabilityId: String) : TileAction
 
+    /** One row with a down half and an up half, such as `volume_down` and `volume_up`. */
+    @Serializable
+    @SerialName("rocker")
+    data class Rocker(val down: TileAction, val up: TileAction) : TileAction
+
     @Serializable
     @SerialName("flow")
     data class Flow(val flowId: String, val advanced: Boolean) : TileAction
@@ -81,6 +90,7 @@ val TileAction.deviceCapability: Pair<String, String>?
         is TileAction.SetValue -> deviceId to capabilityId
         is TileAction.Step -> deviceId to capabilityId
         is TileAction.Slider -> deviceId to capabilityId
+        is TileAction.Rocker -> up.deviceCapability
         is TileAction.Flow -> null
     }
 

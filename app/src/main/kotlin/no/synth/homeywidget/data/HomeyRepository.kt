@@ -85,13 +85,13 @@ class HomeyRepository(
     }
 
     /** A tap on [tile]. [onShown] runs once the expected result is in [snapshot], before Homey answers. */
-    suspend fun run(tile: Tile, onShown: suspend () -> Unit = {}) {
-        val action = tile.action
+    /** A tap on [tile]; [action] is one half of a rocker, or the tile's own action. */
+    suspend fun run(tile: Tile, action: TileAction = tile.action, onShown: suspend () -> Unit = {}) {
         val cached = action.deviceCapability?.let { _snapshot.value.devices[it.first] }
         // The guess for the widget may use old state; the command only uses fresh state.
         val guess = runCatching { plan(action, cached) }.getOrNull()
         val fresh = cached?.takeIf { isFresh() }
-        runTile(tile, guess?.all.orEmpty(), onShown) { client -> client.run(action, fresh) }
+        runTile(tile, action, guess?.all.orEmpty(), onShown) { client -> client.run(action, fresh) }
     }
 
     /** A tap on segment [fraction] (0..1) of a slider tile. */
@@ -99,7 +99,7 @@ class HomeyRepository(
         val action = tile.action as? TileAction.Slider ?: return
         val state = _snapshot.value.devices[action.deviceId]?.capabilitiesObj?.get(action.capabilityId)
         val guess = state?.let { levelPlan(action, it, fraction).all }.orEmpty()
-        runTile(tile, guess, onShown) { client ->
+        runTile(tile, action, guess, onShown) { client ->
             // Without a cached range, read it before scaling the level.
             val range = state ?: client.device(action.deviceId).capabilitiesObj[action.capabilityId]
             client.setLevel(action, range, fraction)
@@ -110,6 +110,7 @@ class HomeyRepository(
 
     private suspend fun runTile(
         tile: Tile,
+        action: TileAction,
         expected: List<CapabilityChange>,
         onShown: suspend () -> Unit,
         block: suspend (HomeyClient) -> List<CapabilityChange>,
@@ -134,7 +135,7 @@ class HomeyRepository(
             lastWriteAt = clock()
             _snapshot.update { it.withChanges(changes).copy(busyTiles = it.busyTiles - tile.id) }
             // A flow can change any device, so pick up its effects.
-            if (tile.action is TileAction.Flow) {
+            if (action is TileAction.Flow) {
                 delay(1_500)
                 refresh()
             }
