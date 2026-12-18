@@ -1,4 +1,5 @@
 import java.time.LocalDate
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -22,6 +23,43 @@ android {
         version = release(37) { minorApiLevel = 2 }
     }
 
+    signingConfigs {
+        getByName("debug") {
+            // CI runners are ephemeral, so AGP would make a new debug key on every run and a CI
+            // APK would not install over the last one. Local builds set nothing and keep
+            // ~/.android/debug.keystore.
+            val store = System.getenv("DEBUG_STORE_FILE")?.takeIf { it.isNotBlank() }?.let { rootProject.file(it) }
+            if (store != null) {
+                val password = System.getenv("DEBUG_STORE_PASSWORD")
+                val alias = System.getenv("DEBUG_KEY_ALIAS")
+                val aliasPassword = System.getenv("DEBUG_KEY_PASSWORD")
+                check(store.exists() && !password.isNullOrBlank() && !alias.isNullOrBlank() && !aliasPassword.isNullOrBlank()) {
+                    "DEBUG_STORE_FILE is set, so DEBUG_STORE_PASSWORD, DEBUG_KEY_ALIAS and DEBUG_KEY_PASSWORD must be too"
+                }
+                storeFile = store
+                storePassword = password
+                keyAlias = alias
+                keyPassword = aliasPassword
+            }
+        }
+        create("release") {
+            val local = Properties()
+            rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(local::load)
+            fun setting(name: String) = System.getenv(name)?.takeIf { it.isNotBlank() } ?: local.getProperty(name)
+
+            val store = setting("SIGNING_STORE_FILE")?.let { rootProject.file(it) }
+            val password = setting("SIGNING_STORE_PASSWORD")
+            val alias = setting("SIGNING_KEY_ALIAS")
+            val aliasPassword = setting("SIGNING_KEY_PASSWORD")
+            if (store?.exists() == true && !password.isNullOrBlank() && !alias.isNullOrBlank() && !aliasPassword.isNullOrBlank()) {
+                storeFile = store
+                storePassword = password
+                keyAlias = alias
+                keyPassword = aliasPassword
+            }
+        }
+    }
+
     defaultConfig {
         applicationId = "no.synth.homeywidget"
         minSdk = 33
@@ -35,6 +73,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            signingConfig = signingConfigs.getByName("debug")
         }
         release {
             isMinifyEnabled = true
@@ -43,6 +82,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     buildFeatures {

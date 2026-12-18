@@ -9,3 +9,11 @@ local.properties
 .kotlin
 .claude
 .DS_Store
+
+# Bundler and fastlane
+/.bundle/
+/vendor/bundle/
+/fastlane/metadata/
+/fastlane/report.xml
+*.jks
+*.keystore
