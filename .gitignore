@@ -17,3 +17,6 @@ local.properties
 /fastlane/report.xml
 *.jks
 *.keystore
+
+# Play Store screenshots and video
+/play-assets/
