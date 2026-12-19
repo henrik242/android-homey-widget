@@ -156,6 +156,12 @@ class HomeyRepository(
     /** The demo's ready-made panel. */
     fun demoPanel() = demo.value.panel()
 
+    /** Puts back a connection saved earlier, for undo. */
+    suspend fun restoreConnection(connection: HomeyConnection) {
+        configStore.update { it.copy(connection = connection) }
+        _snapshot.value = HomeySnapshot()
+    }
+
     suspend fun saveConnection(baseUrl: String, apiKey: String, homeyId: String? = null) {
         val connection = HomeyConnection(HomeyClient.normalizeBaseUrl(baseUrl), cipher.encrypt(apiKey), homeyId)
         configStore.update { it.copy(connection = connection) }

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import no.synth.homeywidget.HomeyWidgetApplication
@@ -30,8 +31,10 @@ import no.synth.homeywidget.model.Tile
 import no.synth.homeywidget.model.editPanel
 import no.synth.homeywidget.model.keepWidgets
 import no.synth.homeywidget.model.moveTile
+import no.synth.homeywidget.model.withTileOrder
 import no.synth.homeywidget.model.withPanel
 import no.synth.homeywidget.model.withTile
+import no.synth.homeywidget.model.withTileAt
 import no.synth.homeywidget.model.withoutPanel
 import no.synth.homeywidget.model.withoutTile
 import no.synth.homeywidget.widget.HomeyPanelWidget
@@ -86,7 +89,7 @@ class AppViewModel(private val app: HomeyWidgetApplication) : ViewModel() {
     val connectionTest = MutableStateFlow<ConnectionTest>(ConnectionTest.Idle)
 
     /** A one-time message for the snackbar. */
-    val message = MutableStateFlow<String?>(null)
+    val message = MutableStateFlow<Notice?>(null)
     val devices = MutableStateFlow<Loadable<List<HomeyDevice>>>(Loadable.Loading)
     val flows = MutableStateFlow<Loadable<List<FlowRef>>>(Loadable.Loading)
 
@@ -128,6 +131,7 @@ class AppViewModel(private val app: HomeyWidgetApplication) : ViewModel() {
         connectionTest.value = ConnectionTest.Running
         viewModelScope.launch {
             try {
+                val before = config.value
                 val check = app.homey.checkConnection(baseUrl, apiKey)
                 // With its id, the Homey can be found again if its IP changes, and reached through the cloud.
                 val homeyId = check.homeyId ?: discovery.value.found.firstOrNull { it.address == baseUrl.trim() }?.id
@@ -142,7 +146,17 @@ class AppViewModel(private val app: HomeyWidgetApplication) : ViewModel() {
                         ConnectionCheck.Permission.FLOWS -> app.getString(R.string.missing_flows)
                     }
                 }
-                message.value = (listOf(connected) + warnings).joinToString(" ")
+                val undo = before?.connection?.let { previous ->
+                    val demoPanel = before.panel(DemoHomey.PANEL_ID)
+                    suspend {
+                        app.homey.restoreConnection(previous)
+                        if (demoPanel != null) {
+                            app.configStore.update { if (it.panel(demoPanel.id) != null) it else it.withPanel(demoPanel) }
+                        }
+                        HomeyPanelWidget().updateAll(app)
+                    }
+                }
+                message.value = Notice((listOf(connected) + warnings).joinToString(" "), undo?.let { u -> { viewModelScope.launch { u() } } })
                 connectionTest.value = ConnectionTest.Idle
                 HomeyPanelWidget().updateAll(app)
                 onDone()
@@ -174,21 +188,52 @@ class AppViewModel(private val app: HomeyWidgetApplication) : ViewModel() {
 
     fun renamePanel(panelId: String, name: String) = edit({ c -> c.editPanel(panelId) { it.copy(name = name) } })
 
-    fun deletePanel(panelId: String) = edit({ it.withoutPanel(panelId) })
+    fun deletePanel(panelId: String) {
+        val before = config.value ?: return
+        val panel = before.panel(panelId) ?: return
+        val index = before.panels.indexOf(panel)
+        val widgets = before.widgetPanels.filterValues { it == panelId }
+        edit({ it.withoutPanel(panelId) })
+        notifyDeleted(panel.name) {
+            edit({ c ->
+                if (c.panel(panelId) != null) c
+                else c.copy(panels = c.panels.toMutableList().apply { add(index.coerceAtMost(size), panel) }, widgetPanels = c.widgetPanels + widgets)
+            })
+        }
+    }
 
     fun saveTile(panelId: String, tile: Tile) = edit({ c -> c.editPanel(panelId) { it.withTile(tile) } })
 
-    fun deleteTile(panelId: String, tileId: String) = edit({ c -> c.editPanel(panelId) { it.withoutTile(tileId) } })
+    fun deleteTile(panelId: String, tileId: String) {
+        val tiles = config.value?.panel(panelId)?.tiles ?: return
+        val index = tiles.indexOfFirst { it.id == tileId }.takeIf { it >= 0 } ?: return
+        val tile = tiles[index]
+        edit({ c -> c.editPanel(panelId) { it.withoutTile(tileId) } })
+        notifyDeleted(tile.label) { edit({ c -> c.editPanel(panelId) { it.withTileAt(tile, index) } }) }
+    }
+
+    private fun notifyDeleted(name: String, undo: () -> Unit) {
+        message.value = Notice(app.getString(R.string.deleted, name), undo)
+    }
 
     fun moveTile(panelId: String, tileId: String, by: Int) = edit({ c -> c.editPanel(panelId) { it.moveTile(tileId, by) } })
+
+    fun reorderTiles(panelId: String, ids: List<String>) = edit({ c -> c.editPanel(panelId) { it.withTileOrder(ids) } })
 
     fun assignWidget(widgetId: Int, panelId: String, onDone: () -> Unit) =
         edit({ it.copy(widgetPanels = it.widgetPanels + (widgetId to panelId)) }, onDone)
 
+    private var widgetUpdate: Job? = null
+
     private fun edit(transform: (AppConfig) -> AppConfig, onDone: () -> Unit = {}) {
         viewModelScope.launch {
             app.configStore.update(transform)
-            HomeyPanelWidget().updateAll(app)
+            // Edits are saved as they are typed; redraw the widgets once the typing stops.
+            widgetUpdate?.cancel()
+            widgetUpdate = viewModelScope.launch {
+                delay(WIDGET_UPDATE_DELAY_MS)
+                HomeyPanelWidget().updateAll(app)
+            }
             onDone()
         }
     }
@@ -206,3 +251,8 @@ class AppViewModel(private val app: HomeyWidgetApplication) : ViewModel() {
         }
     }
 }
+
+/** A snackbar message, with an action that reverses the change when [undo] is set. */
+data class Notice(val text: String, val undo: (() -> Unit)? = null)
+
+private const val WIDGET_UPDATE_DELAY_MS = 400L

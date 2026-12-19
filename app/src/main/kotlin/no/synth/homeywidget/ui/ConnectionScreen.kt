@@ -2,6 +2,7 @@ package no.synth.homeywidget.ui
 
 import android.content.ClipboardManager
 import android.content.Intent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,14 +13,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -27,10 +23,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -40,11 +36,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import no.synth.homeywidget.BuildConfig
 import no.synth.homeywidget.R
 import no.synth.homeywidget.data.DiscoveredHomey
 import no.synth.homeywidget.homey.HomeyClient
@@ -52,6 +46,10 @@ import no.synth.homeywidget.homey.HomeyClient
 /** The Homey web app, for creating an API key when the local address is not known yet. */
 private const val HOMEY_WEB = "https://my.homey.app"
 
+/**
+ * The form that connects to a Homey: on first run, and from the settings to change it. A new
+ * connection is saved only after it works, so a failed try keeps the current one.
+ */
 @Composable
 fun ConnectionScreen(
     currentUrl: String?,
@@ -61,10 +59,9 @@ fun ConnectionScreen(
     hasLocalNetwork: Boolean,
     onSearch: () -> Unit,
     onConnect: (url: String, apiKey: String) -> Unit,
-    /** True while the demo runs. */
-    demo: Boolean,
-    /** Starts the demo; null while it runs. */
+    /** Starts the demo; only on first run. */
     onDemo: (() -> Unit)?,
+    /** Null on first run. */
     onBack: (() -> Unit)?,
 ) {
     var url by rememberSaveable { mutableStateOf(currentUrl.orEmpty()) }
@@ -76,23 +73,14 @@ fun ConnectionScreen(
         discovery.found.singleOrNull()?.let { if (url.isBlank()) url = it.address }
     }
     val context = LocalContext.current
-    // Opened from the panels it is the settings screen; on first run only the connection.
-    val settings = onBack != null
-    Scaffold(topBar = { AppBar(stringResource(if (settings) R.string.settings else R.string.connect_title), onBack) }) { padding ->
+    val changing = onBack != null
+    // Someone changing the Homey has made a key before; show the steps on request.
+    var showSteps by rememberSaveable { mutableStateOf(!changing) }
+    Scaffold(topBar = { AppBar(stringResource(if (changing) R.string.change_homey else R.string.connect_title), onBack) }) { padding ->
         Column(
             modifier = Modifier.padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            LanguageChoice()
-            if (settings) {
-                HorizontalDivider()
-                Text(stringResource(R.string.homey_connection), style = MaterialTheme.typography.titleSmall)
-            }
-            if (demo) {
-                Card(Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.demo_running), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
             DiscoveryPanel(discovery, hasLocalNetwork, selected = url, onPick = { url = it.address }, onSearch = onSearch)
             OutlinedTextField(
                 value = url,
@@ -104,12 +92,27 @@ fun ConnectionScreen(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.connect_step_1), style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.connect_step_2), style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.connect_step_3), style = MaterialTheme.typography.bodyMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable(enabled = changing) { showSteps = !showSteps },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.get_api_key), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                if (changing) {
+                    Icon(
+                        painterResource(if (showSteps) R.drawable.ic_expand_less else R.drawable.ic_expand_more),
+                        contentDescription = null,
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    )
+                }
             }
-            OutlinedButton(
+            if (showSteps) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.connect_step_1), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.connect_step_2), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.connect_step_3), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (showSteps) OutlinedButton(
                 onClick = {
                     val web = if (url.isBlank()) HOMEY_WEB else "${HomeyClient.normalizeBaseUrl(url)}/web"
                     context.startActivity(Intent(Intent.ACTION_VIEW, web.toUri()))
@@ -135,14 +138,15 @@ fun ConnectionScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
             if (test is ConnectionTest.Failed) {
-                Text(test.message, color = MaterialTheme.colorScheme.error)
+                val unchanged = if (changing) " " + stringResource(R.string.connection_unchanged) else ""
+                Text(test.message + unchanged, color = MaterialTheme.colorScheme.error)
             }
             Button(
                 onClick = { onConnect(url, key) },
                 enabled = url.isNotBlank() && key.isNotBlank() && test != ConnectionTest.Running,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(stringResource(if (test == ConnectionTest.Running) R.string.connecting else R.string.test_and_save))
+                Text(stringResource(if (test == ConnectionTest.Running) R.string.connecting else R.string.connect))
             }
             if (onDemo != null) {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -150,34 +154,6 @@ fun ConnectionScreen(
                 OutlinedButton(onClick = onDemo, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.try_demo))
                 }
-            }
-            if (settings) {
-                Text(
-                    stringResource(R.string.version, BuildConfig.VERSION_NAME),
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun LanguageChoice() {
-    val context = LocalContext.current
-    val current = remember { AppLanguage.current(context) }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.language), style = MaterialTheme.typography.titleSmall)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            AppLanguage.entries.forEachIndexed { i, language ->
-                SegmentedButton(
-                    selected = language == current,
-                    onClick = { if (language != current) AppLanguage.set(context, language) },
-                    shape = SegmentedButtonDefaults.itemShape(i, AppLanguage.entries.size),
-                ) { Text(stringResource(language.label)) }
             }
         }
     }

@@ -19,6 +19,11 @@ fun Panel.withTile(tile: Tile): Panel {
     return copy(tiles = if (index < 0) tiles + tile else tiles.toMutableList().also { it[index] = tile })
 }
 
+/** Puts a removed tile back at [index], or at the end if the panel is shorter now. */
+fun Panel.withTileAt(tile: Tile, index: Int): Panel =
+    if (tiles.any { it.id == tile.id }) this
+    else copy(tiles = tiles.toMutableList().apply { add(index.coerceIn(0, size), tile) })
+
 fun Panel.withoutTile(tileId: String): Panel = copy(tiles = tiles.filterNot { it.id == tileId })
 
 /** Moves a tile [by] places; a move past either end changes nothing. */
@@ -27,6 +32,16 @@ fun Panel.moveTile(tileId: String, by: Int): Panel {
     val to = from + by
     if (from < 0 || to !in tiles.indices) return this
     return copy(tiles = tiles.toMutableList().also { it.add(to, it.removeAt(from)) })
+}
+
+/**
+ * The tiles in the order of [ids], after a drag. Tiles not in [ids] keep their place at the end, so
+ * that a tile added during the drag is not lost.
+ */
+fun Panel.withTileOrder(ids: List<String>): Panel {
+    val byId = tiles.associateBy { it.id }
+    val ordered = ids.mapNotNull(byId::get)
+    return copy(tiles = ordered + tiles.filterNot { it.id in ids })
 }
 
 /** Keeps only the assignments of widgets that still exist. */

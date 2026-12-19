@@ -39,9 +39,7 @@
 
     <!-- Common -->
     <string name="back">Back</string>
-    <string name="save">Save</string>
     <string name="cancel">Cancel</string>
-    <string name="delete">Delete</string>
     <string name="retry">Retry</string>
     <string name="name">Name</string>
     <string name="clear">Clear</string>
@@ -76,7 +74,6 @@
     <string name="rename">Rename</string>
     <string name="rename_panel">Rename panel</string>
     <string name="delete_panel">Delete panel</string>
-    <string name="delete_panel_confirm">Delete %1$s? Widgets that show it will ask for a new panel.</string>
     <string name="add_button">Add button</string>
     <string name="panel_empty">No buttons yet. Add one for a device, such as a light or a lock, or for a flow.</string>
     <string name="move_up">Move up</string>
@@ -145,7 +142,6 @@
     <string name="combined">Down and up</string>
     <string name="button_title">Button</string>
     <string name="delete_button">Delete button</string>
-    <string name="delete_button_confirm">Delete %1$s?</string>
     <string name="label">Label</string>
     <string name="change_action">Change action</string>
     <string name="presses_per_tap">Presses per tap</string>
@@ -186,12 +182,10 @@
     <string name="language_english" translatable="false">English</string>
     <string name="language_norwegian" translatable="false">Norsk</string>
     <string name="version">Version %1$s</string>
-    <string name="homey_connection">Homey connection</string>
 
     <!-- Demo -->
     <string name="try_demo">Try without a Homey</string>
     <string name="demo_explanation">No Homey at hand? Try the app and the widget with made-up devices. Nothing is sent anywhere.</string>
-    <string name="demo_running">Demo mode: the devices are made up. Enter your Homey\'s address and API key below to use your own.</string>
     <string name="demo_panel">Demo</string>
     <string name="demo_hallway">Hallway</string>
     <string name="demo_kitchen">Kitchen</string>
@@ -211,7 +205,6 @@
     <string name="paste">Paste</string>
     <string name="open_web">Open Homey web interface</string>
     <string name="connecting">Connecting…</string>
-    <string name="test_and_save">Test and save</string>
     <string name="searching">Searching the network for Homey…</string>
     <string name="search_failed">Search failed: %1$s</string>
     <string name="none_found">No Homey found on this network. Enter the address below.</string>
@@ -234,4 +227,20 @@
     <string name="shown_now">Shown now</string>
     <string name="edit_panels">Edit panels</string>
     <string name="connect_to_homey">Connect to Homey</string>
+    <string name="undo">Undo</string>
+    <string name="undo_changes">Undo changes</string>
+    <string name="deleted">Deleted %1$s</string>
+    <string name="label_needed">A button needs a label.</string>
+    <string name="section_homey">Homey</string>
+    <string name="homey_status_connected">Connected</string>
+    <string name="change">Change</string>
+    <string name="change_homey">Change Homey</string>
+    <string name="demo_mode">Demo mode</string>
+    <string name="demo_made_up">The devices are made up.</string>
+    <string name="connect_your_homey">Connect your Homey</string>
+    <string name="reconnect_needed">Reconnect needed</string>
+    <string name="get_api_key">Get an API key</string>
+    <string name="connect">Connect</string>
+    <string name="connection_unchanged">Your current connection is unchanged.</string>
+    <string name="about">About</string>
 </resources>

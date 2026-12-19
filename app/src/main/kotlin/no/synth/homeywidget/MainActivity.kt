@@ -11,7 +11,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,15 +35,19 @@ import no.synth.homeywidget.ui.AppTheme
 import no.synth.homeywidget.ui.ConnectionTest
 import no.synth.homeywidget.ui.AppViewModel
 import no.synth.homeywidget.ui.ConnectionScreen
+import no.synth.homeywidget.ui.HomeyStatus
 import no.synth.homeywidget.ui.LocalNetworkAccess
 import no.synth.homeywidget.ui.PanelScreen
 import no.synth.homeywidget.ui.PanelsScreen
+import no.synth.homeywidget.ui.SettingsScreen
 import no.synth.homeywidget.ui.TileEditorScreen
 
 @Serializable
 sealed interface Screen {
     @Serializable data object Panels : Screen
+    /** The settings. */
     @Serializable data object Connection : Screen
+    @Serializable data object ChangeHomey : Screen
     @Serializable data class PanelDetail(val panelId: String) : Screen
     @Serializable data class TileEditor(val panelId: String, val tileId: String?) : Screen
 }
@@ -149,8 +155,14 @@ private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
     val message by vm.message.collectAsStateWithLifecycle()
     LaunchedEffect(message) {
         // Clear only after showing: clearing changes the key and would cancel this effect.
-        message?.let {
-            snackbar.showSnackbar(it)
+        message?.let { notice ->
+            val result = snackbar.showSnackbar(
+                notice.text,
+                actionLabel = notice.undo?.let { resources.getString(R.string.undo) },
+                withDismissAction = notice.undo != null,
+                duration = if (notice.undo != null) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) notice.undo?.invoke()
             vm.message.value = null
         }
     }
@@ -163,7 +175,6 @@ private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
             hasLocalNetwork = hasLocalNetwork,
             onSearch = { withLocalNetwork { vm.discoverHomeys() } },
             onConnect = { url, key -> withLocalNetwork { vm.connect(url, key) {} } },
-            demo = false,
             onDemo = { vm.startDemo() },
             onBack = null,
         )
@@ -184,7 +195,18 @@ private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
             onPinWidget = { vm.pinWidget(config.panels.singleOrNull()?.id) },
             snackbarHost = snackbar,
         )
-        Screen.Connection -> ConnectionScreen(
+        Screen.Connection -> SettingsScreen(
+            status = when {
+                demo -> HomeyStatus.DEMO
+                remember(config.connection) { vm.keyUnreadable(config) } -> HomeyStatus.KEY_UNREADABLE
+                else -> HomeyStatus.CONNECTED
+            },
+            host = config.connection.baseUrl.substringAfter("://"),
+            onChangeHomey = { vm.connectionTest.value = ConnectionTest.Idle; go(Screen.ChangeHomey) },
+            onBack = { back() },
+            snackbarHost = snackbar,
+        )
+        Screen.ChangeHomey -> ConnectionScreen(
             currentUrl = config.connection.baseUrl.takeUnless { demo },
             currentKey = remember { vm.savedApiKey() },
             test = test,
@@ -192,8 +214,7 @@ private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
             hasLocalNetwork = hasLocalNetwork,
             onSearch = { withLocalNetwork { vm.discoverHomeys() } },
             onConnect = { url, key -> withLocalNetwork { vm.connect(url, key) { back() } } },
-            demo = demo,
-            onDemo = if (demo) null else ({ vm.startDemo { back() } }),
+            onDemo = null,
             onBack = { back() },
         )
         is Screen.PanelDetail -> {
@@ -206,6 +227,8 @@ private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
                 onAddTile = { go(Screen.TileEditor(panel.id, null)) },
                 onEditTile = { go(Screen.TileEditor(panel.id, it)) },
                 onMoveTile = { id, by -> vm.moveTile(panel.id, id, by) },
+                onReorder = { vm.reorderTiles(panel.id, it) },
+                snackbarHost = snackbar,
             )
         }
         is Screen.TileEditor -> {
@@ -218,8 +241,8 @@ private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
                 devices = devices,
                 flows = flows,
                 onLoad = vm::loadHomeyData,
-                onSave = { vm.saveTile(panel.id, it); back() },
-                onDelete = tile?.let { t -> { vm.deleteTile(panel.id, t.id); back() } },
+                onSave = { vm.saveTile(panel.id, it) },
+                onDelete = { vm.deleteTile(panel.id, it.id); back() },
                 onBack = { back() },
             )
         }

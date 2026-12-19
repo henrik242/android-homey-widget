@@ -32,6 +32,14 @@ class ConfigEditsTest {
     }
 
     @Test
+    fun `withTileAt puts a tile back once`() {
+        val removed = panel.withoutTile("b")
+        assertEquals(listOf("a", "b", "c"), removed.withTileAt(tile("b"), 1).ids())
+        assertEquals(listOf("a", "c", "b"), removed.withTileAt(tile("b"), 9).ids())
+        assertSame(panel, panel.withTileAt(tile("b"), 0))
+    }
+
+    @Test
     fun `withoutTile removes it`() {
         assertEquals(listOf("a", "c"), panel.withoutTile("b").ids())
     }
@@ -43,6 +51,12 @@ class ConfigEditsTest {
         assertSame(panel, panel.moveTile("a", -1))
         assertSame(panel, panel.moveTile("c", 1))
         assertSame(panel, panel.moveTile("missing", 1))
+    }
+
+    @Test
+    fun `withTileOrder follows the dragged order and keeps tiles it does not know`() {
+        assertEquals(listOf("c", "a", "b"), panel.withTileOrder(listOf("c", "a", "b")).ids())
+        assertEquals(listOf("b", "a", "c"), panel.withTileOrder(listOf("b", "a", "gone")).ids())
     }
 
     @Test

@@ -37,9 +37,7 @@
     <string name="preview_speaker">Høyttaler</string>
 
     <string name="back">Tilbake</string>
-    <string name="save">Lagre</string>
     <string name="cancel">Avbryt</string>
-    <string name="delete">Slett</string>
     <string name="retry">Prøv igjen</string>
     <string name="name">Navn</string>
     <string name="clear">Tøm</string>
@@ -70,7 +68,6 @@
     <string name="rename">Gi nytt navn</string>
     <string name="rename_panel">Gi panelet nytt navn</string>
     <string name="delete_panel">Slett panel</string>
-    <string name="delete_panel_confirm">Slette %1$s? Widgeter som viser det, vil be om et nytt panel.</string>
     <string name="add_button">Legg til knapp</string>
     <string name="panel_empty">Ingen knapper ennå. Legg til en for en enhet, som et lys eller en lås, eller for en flow.</string>
     <string name="move_up">Flytt opp</string>
@@ -135,7 +132,6 @@
     <string name="combined">Ned og opp</string>
     <string name="button_title">Knapp</string>
     <string name="delete_button">Slett knapp</string>
-    <string name="delete_button_confirm">Slette %1$s?</string>
     <string name="label">Tekst</string>
     <string name="change_action">Endre handling</string>
     <string name="presses_per_tap">Trykk per berøring</string>
@@ -172,10 +168,8 @@
     <string name="language">Språk</string>
     <string name="language_system">Telefonens</string>
     <string name="version">Versjon %1$s</string>
-    <string name="homey_connection">Tilkobling til Homey</string>
     <string name="try_demo">Prøv uten Homey</string>
     <string name="demo_explanation">Har du ingen Homey for hånden? Prøv appen og widgeten med oppdiktede enheter. Ingenting sendes noe sted.</string>
-    <string name="demo_running">Demomodus: enhetene er oppdiktet. Skriv inn adressen og API-nøkkelen til din Homey nedenfor for å bruke dine egne.</string>
     <string name="demo_panel">Demo</string>
     <string name="demo_hallway">Gang</string>
     <string name="demo_kitchen">Kjøkken</string>
@@ -193,7 +187,6 @@
     <string name="paste">Lim inn</string>
     <string name="open_web">Åpne Homeys nettgrensesnitt</string>
     <string name="connecting">Kobler til…</string>
-    <string name="test_and_save">Test og lagre</string>
     <string name="searching">Leter etter Homey på nettverket…</string>
     <string name="search_failed">Søket mislyktes: %1$s</string>
     <string name="none_found">Fant ingen Homey på dette nettverket. Skriv inn adressen nedenfor.</string>
@@ -215,4 +208,20 @@
     <string name="shown_now">Vises nå</string>
     <string name="edit_panels">Rediger paneler</string>
     <string name="connect_to_homey">Koble til Homey</string>
+    <string name="undo">Angre</string>
+    <string name="undo_changes">Angre endringene</string>
+    <string name="deleted">Slettet %1$s</string>
+    <string name="label_needed">En knapp må ha en tekst.</string>
+    <string name="section_homey">Homey</string>
+    <string name="homey_status_connected">Tilkoblet</string>
+    <string name="change">Endre</string>
+    <string name="change_homey">Bytt Homey</string>
+    <string name="demo_mode">Demomodus</string>
+    <string name="demo_made_up">Enhetene er oppdiktet.</string>
+    <string name="connect_your_homey">Koble til din Homey</string>
+    <string name="reconnect_needed">Må kobles til på nytt</string>
+    <string name="get_api_key">Skaff en API-nøkkel</string>
+    <string name="connect">Koble til</string>
+    <string name="connection_unchanged">Den nåværende tilkoblingen er uendret.</string>
+    <string name="about">Om appen</string>
 </resources>

@@ -62,7 +62,10 @@ import no.synth.homeywidget.model.TileAction
 import no.synth.homeywidget.model.TileIcon
 import no.synth.homeywidget.model.drawable
 
-/** Picks an action (device capability or flow), then the label and icon. */
+/**
+ * Picks an action (device capability or flow), then the label and icon. Each change is saved at
+ * once; undo puts back the button as it was when the editor opened.
+ */
 @Composable
 fun TileEditorScreen(
     existing: Tile?,
@@ -70,10 +73,16 @@ fun TileEditorScreen(
     flows: Loadable<List<FlowRef>>,
     onLoad: () -> Unit,
     onSave: (Tile) -> Unit,
-    onDelete: (() -> Unit)?,
+    onDelete: (Tile) -> Unit,
     onBack: () -> Unit,
 ) {
+    val original = remember { existing }
     var draft by remember { mutableStateOf(existing) }
+    fun change(tile: Tile) {
+        draft = tile
+        // A button without a label cannot be shown; keep the last saved label until there is one.
+        if (tile.label.isNotBlank()) onSave(tile)
+    }
     var picking by rememberSaveable { mutableStateOf(existing == null) }
     LaunchedEffect(Unit) { onLoad() }
 
@@ -85,12 +94,12 @@ fun TileEditorScreen(
             onRetry = onLoad,
             onBack = if (current == null) onBack else ({ picking = false }),
             onPicked = { option ->
-                draft = Tile(
+                change(Tile(
                     id = current?.id ?: UUID.randomUUID().toString(),
                     label = option.label,
                     icon = option.icon,
                     action = option.action,
-                )
+                ))
                 picking = false
             },
         )
@@ -98,10 +107,10 @@ fun TileEditorScreen(
         TileDetails(
             tile = current,
             supportsRepeat = supportsRepeat(current.action, devices),
-            onChange = { draft = it },
+            onChange = ::change,
             onChangeAction = { picking = true },
-            onSave = { onSave(current) },
-            onDelete = onDelete,
+            onUndo = original?.takeIf { it != current }?.let { { change(it) } },
+            onDelete = { onDelete(current) },
             onBack = onBack,
         )
     }
@@ -330,16 +339,17 @@ private fun TileDetails(
     supportsRepeat: Boolean,
     onChange: (Tile) -> Unit,
     onChangeAction: () -> Unit,
-    onSave: () -> Unit,
-    onDelete: (() -> Unit)?,
+    /** Null when there is nothing to undo. */
+    onUndo: (() -> Unit)?,
+    onDelete: () -> Unit,
     onBack: () -> Unit,
 ) {
     val resources = LocalResources.current
-    var deleting by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         topBar = {
             AppBar(stringResource(R.string.button_title), onBack) {
-                onDelete?.let { IconAction(R.drawable.ic_delete, stringResource(R.string.delete_button)) { deleting = true } }
+                onUndo?.let { IconAction(R.drawable.ic_undo, stringResource(R.string.undo_changes), it) }
+                IconAction(R.drawable.ic_delete, stringResource(R.string.delete_button), onDelete)
             }
         },
     ) { padding ->
@@ -351,6 +361,8 @@ private fun TileDetails(
                 value = tile.label,
                 onValueChange = { onChange(tile.copy(label = it)) },
                 label = { Text(stringResource(R.string.label)) },
+                isError = tile.label.isBlank(),
+                supportingText = if (tile.label.isBlank()) ({ Text(stringResource(R.string.label_needed)) }) else null,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -378,15 +390,6 @@ private fun TileDetails(
                     }
                 }
             }
-            Button(onClick = onSave, enabled = tile.label.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.save))
-            }
-        }
-    }
-    if (deleting && onDelete != null) {
-        ConfirmDialog(stringResource(R.string.delete_button_confirm, tile.label), { deleting = false }) {
-            deleting = false
-            onDelete()
         }
     }
 }
