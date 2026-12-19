@@ -54,6 +54,7 @@ import androidx.glance.semantics.semantics
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
+import androidx.compose.ui.graphics.Color
 import androidx.glance.unit.ColorProvider
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -208,14 +209,16 @@ private fun PanelGrid(panel: Panel, snapshot: HomeySnapshot) {
     }
 }
 
-/** Red for a tap that failed, and for all tiles while the Homey cannot be reached. */
-private fun HomeySnapshot.failed(tile: Tile): Boolean = tile.id in failedTiles || error != null
+/** True while the label of a tile whose tap failed blinks off. */
+private fun HomeySnapshot.failed(tile: Tile): Boolean = tile.id in failedTiles
+
+/** Hides a label but keeps its room, so that the tile does not change size when it blinks. */
+private val Hidden = ColorProvider(Color.Transparent)
 
 private data class TileColors(val background: ColorProvider, val content: ColorProvider)
 
 @Composable
-private fun tileColors(failed: Boolean, active: Boolean?, available: Boolean = true): TileColors = when {
-    failed -> TileColors(GlanceTheme.colors.errorContainer, GlanceTheme.colors.onErrorContainer)
+private fun tileColors(active: Boolean?, available: Boolean = true): TileColors = when {
     !available -> TileColors(GlanceTheme.colors.surfaceVariant, GlanceTheme.colors.onSurfaceVariant)
     active == true -> TileColors(GlanceTheme.colors.primary, GlanceTheme.colors.onPrimary)
     else -> TileColors(GlanceTheme.colors.secondaryContainer, GlanceTheme.colors.onSecondaryContainer)
@@ -247,7 +250,7 @@ private fun TileButton(tile: Tile, snapshot: HomeySnapshot, height: Dp) {
     val busy = tile.id in snapshot.busyTiles
     val failed = snapshot.failed(tile)
     val available = tile.action.deviceCapability?.let { snapshot.devices[it.first]?.available } != false
-    val colors = tileColors(failed, active, available)
+    val colors = tileColors(active, available)
     val value = state?.takeIf { tile.action is TileAction.Step }?.let(::formatValue)
     val description = listOfNotNull(
         tile.label,
@@ -275,7 +278,7 @@ private fun TileButton(tile: Tile, snapshot: HomeySnapshot, height: Dp) {
                 // Busy keeps the label, so that it is clear which tile is waiting.
                 text = listOfNotNull(value ?: tile.label, BUSY.takeIf { busy }).joinToString(" "),
                 maxLines = 2,
-                style = TextStyle(color = colors.content, fontSize = 11.sp, textAlign = TextAlign.Center),
+                style = TextStyle(color = if (failed) Hidden else colors.content, fontSize = 11.sp, textAlign = TextAlign.Center),
             )
         }
     }
@@ -296,9 +299,7 @@ private fun WideTile(
     val busy = tile.id in snapshot.busyTiles
     Box(modifier = GlanceModifier.fillMaxWidth()) {
         Column(
-            modifier = GlanceModifier.fillMaxWidth()
-                .background(if (failed) GlanceTheme.colors.errorContainer else GlanceTheme.colors.secondaryContainer)
-                .cornerRadius(16.dp)
+            modifier = GlanceModifier.fillMaxWidth().background(GlanceTheme.colors.secondaryContainer).cornerRadius(16.dp)
                 .padding(6.dp),
         ) {
             val label = GlanceModifier.fillMaxWidth().padding(horizontal = 2.dp)
@@ -307,7 +308,7 @@ private fun WideTile(
                 maxLines = 1,
                 modifier = if (onLabel != null) label.clickable(onLabel) else label,
                 style = TextStyle(
-                    color = if (failed) GlanceTheme.colors.onErrorContainer else GlanceTheme.colors.onSecondaryContainer,
+                    color = if (failed) Hidden else GlanceTheme.colors.onSecondaryContainer,
                     fontSize = 13.sp,
                 ),
             )

@@ -4,6 +4,7 @@ import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +37,7 @@ data class HomeySnapshot(
     /** Why the last refresh failed; null when Homey answered. */
     val error: HomeyError? = null,
     val busyTiles: Set<String> = emptySet(),
+    /** Tiles whose label is hidden now: it blinks a few times after a failed tap. */
     val failedTiles: Set<String> = emptySet(),
     /** Why the last tap failed, shown until the failure clears. */
     val failure: HomeyError? = null,
@@ -64,6 +66,7 @@ class HomeyRepository(
 
     /** Changes of taps still in flight, by tile id. */
     private val pending = mutableMapOf<String, List<CapabilityChange>>()
+    private val blinks = mutableMapOf<String, Job>()
 
     /** Changes Homey confirmed, with when, so a refresh that started earlier does not undo them. */
     private val written = ArrayDeque<Pair<Long, List<CapabilityChange>>>()
@@ -237,6 +240,7 @@ class HomeyRepository(
         onShown: suspend () -> Unit,
         block: suspend (HomeyClient) -> List<CapabilityChange>,
     ) {
+        synchronized(blinks) { blinks.remove(tile.id) }?.cancel()
         val before = _snapshot.value
         // Show the expected result now; only tiles without one show "...".
         val shown = expected.filter { c -> before.devices[c.deviceId]?.capabilitiesObj?.get(c.capabilityId)?.getable == true }
@@ -280,10 +284,17 @@ class HomeyRepository(
                     failure = e.toHomeyError(),
                 )
             }
-            scope.launch {
-                delay(FAILURE_SHOWN_MS)
+            val blink = scope.launch {
+                repeat(BLINKS) {
+                    delay(BLINK_MS)
+                    _snapshot.update { it.copy(failedTiles = it.failedTiles - tile.id) }
+                    delay(BLINK_MS)
+                    _snapshot.update { it.copy(failedTiles = it.failedTiles + tile.id) }
+                }
+                delay(BLINK_MS)
                 _snapshot.update { it.copy(failedTiles = it.failedTiles - tile.id, failure = null) }
             }
+            synchronized(blinks) { blinks.put(tile.id, blink) }?.cancel()
         }
     }
 
@@ -340,7 +351,9 @@ private const val FOLLOW_UP_MS = 1_500L
 private const val LOCATE_INTERVAL_MS = 5 * 60_000L
 
 /** How long a failed tile stays red. */
-private const val FAILURE_SHOWN_MS = 10_000L
+/** A failed tap hides and shows the tile label this many times, each phase this long. */
+private const val BLINKS = 3
+private const val BLINK_MS = 450L
 
 /** Confirmed writes kept for refreshes in flight; a refresh never takes longer than a few writes. */
 private const val MAX_WRITTEN = 2

@@ -259,7 +259,7 @@ class HomeyRepositoryTest {
         failPut = true
         repo.run(lampToggle)
         assertNotNull(repo.snapshot.value.failure)
-        advanceTimeBy(10_001)
+        advanceTimeBy(3_200)
         assertTrue(repo.snapshot.value.failedTiles.isEmpty())
         assertNull(repo.snapshot.value.failure)
     }
