@@ -76,6 +76,8 @@ class HomeyRepositoryTest {
                 requests += req
                 if (req.url.host in unreachable) throw UnknownHostException(req.url.host)
                 when {
+                    req.url.encodedPath == "/api/manager/system/ping" ->
+                        respond("", HttpStatusCode.OK, headersOf("X-Homey-ID", "abc"))
                     req.url.encodedPath == "/api/manager/zones/zone/" ->
                         if (forbidZones) respond("", HttpStatusCode.Forbidden) else respond("{}", HttpStatusCode.OK, json)
                     req.url.encodedPath.startsWith("/api/manager/flow/") && req.method == HttpMethod.Get ->
@@ -273,7 +275,7 @@ class HomeyRepositoryTest {
         advanceTimeBy(1_501)
         // The config read runs on a real IO thread, so wait for the refresh in real time.
         withContext(Dispatchers.Default) { withTimeout(5_000) { repo.snapshot.first { it.updatedAt > 0 } } }
-        assertEquals("/api/manager/devices/device/", requests.last().url.encodedPath)
+        assertEquals("/api/manager/devices/device/", requests.last { !it.url.encodedPath.endsWith("/ping") }.url.encodedPath)
     }
 
     @Test
@@ -310,12 +312,32 @@ class HomeyRepositoryTest {
     fun movedHomeyIsFoundAgain() = runTest {
         val (store, repo) = repository()
         repo.saveConnection("http://10.0.0.2", "k", homeyId = "abc")
-        unreachable += "10.0.0.2"
+        unreachable += setOf("10.0.0.2", "abc.connect.athom.com")
         located = "10.0.0.9"
         repo.refresh()
         assertEquals("http://10.0.0.9", store.current().connection?.baseUrl)
         assertNull(repo.snapshot.value.error)
         assertEquals(3, repo.snapshot.value.devices.size)
+    }
+
+    @Test
+    fun awayFromHomeTheCloudAnswers() = runTest {
+        val (_, repo) = repository()
+        repo.saveConnection("http://10.0.0.2", "k", homeyId = "abc")
+        unreachable += "10.0.0.2"
+        repo.refresh()
+        assertNull(repo.snapshot.value.error)
+        assertEquals(3, repo.snapshot.value.devices.size)
+        assertEquals("abc.connect.athom.com", requests.last { it.url.encodedPath == "/api/manager/devices/device/" }.url.host)
+    }
+
+    @Test
+    fun checkAndRefreshLearnTheHomeyId() = runTest {
+        val (store, repo) = repository()
+        assertEquals("abc", repo.checkConnection("http://10.0.0.2", "k").homeyId)
+        repo.saveConnection("http://10.0.0.2", "k")
+        repo.refresh()
+        assertEquals("abc", store.current().connection?.homeyId)
     }
 
     private val lampSlider = Tile("s", "Lamp", TileIcon.LIGHT, TileAction.Slider("lamp1", "dim"))

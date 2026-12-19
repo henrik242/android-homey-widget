@@ -129,8 +129,8 @@ class AppViewModel(private val app: HomeyWidgetApplication) : ViewModel() {
         viewModelScope.launch {
             try {
                 val check = app.homey.checkConnection(baseUrl, apiKey)
-                // A Homey picked from the search can be found again if its IP changes.
-                val homeyId = discovery.value.found.firstOrNull { it.address == baseUrl.trim() }?.id
+                // With its id, the Homey can be found again if its IP changes, and reached through the cloud.
+                val homeyId = check.homeyId ?: discovery.value.found.firstOrNull { it.address == baseUrl.trim() }?.id
                 app.homey.saveConnection(check.baseUrl, apiKey, homeyId)
                 // The demo panel's devices are not on a real Homey.
                 app.configStore.update { it.withoutPanel(DemoHomey.PANEL_ID) }

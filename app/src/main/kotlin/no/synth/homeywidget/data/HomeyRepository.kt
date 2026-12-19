@@ -43,8 +43,13 @@ data class HomeySnapshot(
     val failure: HomeyError? = null,
 )
 
-/** The result of testing an address and key: where Homey answered, and what the key may not do. */
-data class ConnectionCheck(val baseUrl: String, val devices: Int, val missing: Set<Permission>) {
+/** The result of testing an address and key: where Homey answered, its id, and what the key may not do. */
+data class ConnectionCheck(
+    val baseUrl: String,
+    val devices: Int,
+    val missing: Set<Permission>,
+    val homeyId: String? = null,
+) {
     enum class Permission { ZONES, FLOWS }
 }
 
@@ -81,7 +86,9 @@ class HomeyRepository(
         }
         val key = apiKey(connection)
             ?: throw HomeyException("Cannot decrypt the API key", kind = HomeyError.Kind.KEY_UNREADABLE)
-        return HomeyClient(connection.baseUrl, key, engineFactory()).also { cached = connection to it }
+        // Away from home, the cloud relay reaches the same Homey with the same key.
+        val cloud = connection.homeyId?.let(HomeyClient::cloudUrl)
+        return HomeyClient(connection.baseUrl, key, engineFactory(), cloud, clock).also { cached = connection to it }
     }
 
     /** The saved API key, or null if it cannot be decrypted (for example after a Keystore reset). */
@@ -107,7 +114,7 @@ class HomeyRepository(
                         if (forbidden { client.zones() }) add(ConnectionCheck.Permission.ZONES)
                         if (forbidden { client.flows() }) add(ConnectionCheck.Permission.FLOWS)
                     }
-                    ConnectionCheck(url, devices, missing)
+                    ConnectionCheck(url, devices, missing, homeyIdOf(client))
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -118,6 +125,15 @@ class HomeyRepository(
             }
         }
         throw last ?: HomeyException("No address to try")
+    }
+
+    private suspend fun homeyIdOf(client: HomeyClient): String? = try {
+        client.homeyId()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Timber.w(e, "No Homey id")
+        null
     }
 
     private suspend fun forbidden(block: suspend () -> Unit): Boolean = try {
@@ -184,6 +200,17 @@ class HomeyRepository(
         _snapshot.update {
             it.copy(devices = devices, updatedAt = clock(), error = null).withChanges(newerChanges(startedAt))
         }
+        learnHomeyId(client)
+        // Answered through the cloud: maybe the Homey has a new IP at home.
+        if (client.onFallback) scope.launch { relocate() }
+    }
+
+    /** Saves the Homey id of a connection made before it was known, so that the cloud relay can be used. */
+    private suspend fun learnHomeyId(client: HomeyClient) {
+        val connection = configStore.current().connection ?: return
+        if (connection.homeyId != null || connection.demo) return
+        val id = homeyIdOf(client) ?: return
+        configStore.update { config -> config.copy(connection = config.connection?.copy(homeyId = id)) }
     }
 
     /** Fetches one device, to correct a guessed side effect such as `onoff` after `dim`. */

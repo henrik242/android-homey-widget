@@ -1,8 +1,9 @@
 # Homey Widget
 
 An Android home screen widget with your own buttons for a Homey Pro: lights, locks, speaker volume,
-flows. It talks to the Homey Web API directly on your network. There is no cloud service, account,
-ads or tracking.
+flows. It talks to the Homey Web API directly on your network. Away from home, it uses Athom's cloud
+relay to reach the same Homey with the same API key. There is no other cloud service, account, ads
+or tracking.
 
 ## Features
 
@@ -63,6 +64,10 @@ Android Studio, or use Gradle:
 - The app sends the API key as `Authorization: Bearer <key>`, as Athom's API key article
   describes.
 - Only Homey Pro (2023 and later) and Homey Pro mini have a local API with API keys.
+- Away from home, requests go to `https://<homey id>.connect.athom.com`, Athom's relay to the Homey.
+  The app moves there only when a request did not reach the local address, so a command is never
+  sent twice. It learns the Homey ID from `/api/manager/system/ping`. Athom does not document this
+  relay for API keys, so it can change.
 
 ## Privacy
 

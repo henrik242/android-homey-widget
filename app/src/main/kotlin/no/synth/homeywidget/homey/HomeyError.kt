@@ -45,6 +45,10 @@ fun Throwable.toHomeyError(): HomeyError = when (this) {
     else -> HomeyError(HomeyError.Kind.OTHER, message ?: javaClass.simpleName)
 }
 
+/** True when a request never reached Homey, so it can go to another address without being sent twice. */
+val Throwable.neverConnected: Boolean
+    get() = this is ConnectTimeoutException || toHomeyError().kind == HomeyError.Kind.UNREACHABLE
+
 /** True for errors where another address might work. */
 val HomeyError.isNetwork: Boolean
     get() = kind == HomeyError.Kind.TIMEOUT || kind == HomeyError.Kind.UNREACHABLE

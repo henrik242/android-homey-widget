@@ -19,18 +19,30 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 
-/** Homey Pro Web API, authenticated with an API key from the Homey settings. */
+/**
+ * Homey Pro Web API, authenticated with an API key from the Homey settings. When [baseUrl] cannot be
+ * reached, requests go to [fallbackUrl] (the cloud relay when away from home) for [FALLBACK_MS].
+ */
 class HomeyClient(
     baseUrl: String,
     private val apiKey: String,
     engine: HttpClientEngine = OkHttp.create(),
+    fallbackUrl: String? = null,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) : AutoCloseable {
 
-    private val root = normalizeBaseUrl(baseUrl)
+    private val roots = listOfNotNull(normalizeBaseUrl(baseUrl), fallbackUrl?.let(::normalizeBaseUrl))
+
+    @Volatile private var fallbackUntil = 0L
+
+    /** True when the last request was answered at the fallback address. */
+    @Volatile var onFallback = false
+        private set
 
     private val http = HttpClient(engine) {
         expectSuccess = false
@@ -39,43 +51,69 @@ class HomeyClient(
             connectTimeoutMillis = 4_000
             requestTimeoutMillis = 8_000
         }
-        defaultRequest {
-            url("$root/api/")
-            bearerAuth(apiKey)
-        }
+        defaultRequest { bearerAuth(apiKey) }
     }
 
-    suspend fun devices(): Map<String, HomeyDevice> = http.get("manager/devices/device/").checked().body()
+    /**
+     * Runs [request] against the API root of each address in turn, the one that answered last first.
+     * Moves on only if the request never reached Homey, so that nothing is sent twice.
+     */
+    private suspend fun <T> call(request: suspend (api: String) -> T): T {
+        val order = if (clock() < fallbackUntil) roots.reversed() else roots
+        var last: Exception? = null
+        for (root in order) {
+            try {
+                return request("$root/api/").also {
+                    onFallback = root != roots.first()
+                    fallbackUntil = if (onFallback) clock() + FALLBACK_MS else 0
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!e.neverConnected) throw e
+                last = e
+            }
+        }
+        throw checkNotNull(last)
+    }
 
-    suspend fun device(id: String): HomeyDevice = http.get("manager/devices/device/$id").checked().body()
+    suspend fun devices(): Map<String, HomeyDevice> = call { http.get("${it}manager/devices/device/").checked().body() }
 
-    suspend fun zones(): Map<String, HomeyZone> = http.get("manager/zones/zone/").checked().body()
+    suspend fun device(id: String): HomeyDevice = call { http.get("${it}manager/devices/device/$id").checked().body() }
+
+    suspend fun zones(): Map<String, HomeyZone> = call { http.get("${it}manager/zones/zone/").checked().body() }
+
+    /** The Homey's id, which is also its cloud id. The ping needs no permission. */
+    suspend fun homeyId(): String? = call { http.get("${it}manager/system/ping").checked() }.headers["X-Homey-ID"]
 
     suspend fun flows(): List<FlowRef> {
-        val basic: Map<String, HomeyFlow> = http.get("manager/flow/flow/").checked().body()
-        val advanced: Map<String, HomeyFlow> = http.get("manager/flow/advancedflow/").checked().body()
+        val basic: Map<String, HomeyFlow> = call { http.get("${it}manager/flow/flow/").checked().body() }
+        val advanced: Map<String, HomeyFlow> = call { http.get("${it}manager/flow/advancedflow/").checked().body() }
         // Only flows the API can start: enabled, not broken, and started by "This flow is started".
         return (basic.values.filter { it.canStart }.map { FlowRef(it.id, it.name, advanced = false) } +
             advanced.values.filter { it.canStart }.map { FlowRef(it.id, it.name, advanced = true) })
             .sortedBy { it.name.lowercase() }
     }
 
-    suspend fun setCapability(deviceId: String, capabilityId: String, value: JsonPrimitive) {
-        http.put("manager/devices/device/$deviceId/capability/$capabilityId") {
+    suspend fun setCapability(deviceId: String, capabilityId: String, value: JsonPrimitive) = call { api ->
+        http.put("${api}manager/devices/device/$deviceId/capability/$capabilityId") {
             // Homey answers after the device confirms, which takes a while for a sleepy or
             // mesh-routed Z-Wave device.
             timeout { requestTimeoutMillis = CAPABILITY_TIMEOUT_MS }
             contentType(ContentType.Application.Json)
             setBody(buildJsonObject { put("value", value) })
         }.checked()
+        Unit
     }
 
     suspend fun triggerFlow(flowId: String, advanced: Boolean) {
         val kind = if (advanced) "advancedflow" else "flow"
-        http.post("manager/flow/$kind/$flowId/trigger") {
-            contentType(ContentType.Application.Json)
-            setBody(buildJsonObject {})
-        }.checked()
+        call { api ->
+            http.post("${api}manager/flow/$kind/$flowId/trigger") {
+                contentType(ContentType.Application.Json)
+                setBody(buildJsonObject {})
+            }.checked()
+        }
     }
 
     private suspend fun HttpResponse.checked(): HttpResponse {
@@ -96,6 +134,12 @@ class HomeyClient(
         }
 
         private const val CAPABILITY_TIMEOUT_MS = 20_000L
+
+        /** How long requests go to the fallback first, before the main address is tried again. */
+        const val FALLBACK_MS = 5 * 60_000L
+
+        /** The Homey's address through the Athom cloud relay, which works away from home. */
+        fun cloudUrl(homeyId: String) = "https://$homeyId.connect.athom.com"
 
         /**
          * Scheme and host of [input]. Accepts `192.168.1.10`, `http://192.168.1.10/`, a URL copied

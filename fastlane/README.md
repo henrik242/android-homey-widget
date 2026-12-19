@@ -48,7 +48,10 @@ Local release builds read the `SIGNING_*` values from the environment or `local.
 - Data safety: the app collects no data and shares no data. The API key and panels stay on the
   device, and the API key is encrypted.
 - Data safety: data in transit is not always encrypted. Local network traffic to the Homey uses
-  http when the router blocks `homeylocal.com`. Nothing leaves the local network.
+  http when the router blocks `homeylocal.com`.
+- Data safety: away from home, the API key and device commands go over https to Athom's cloud
+  relay, which forwards them to the user's own Homey. Review the "collected" and "shared" answers
+  for this.
 - Content rating: utility, with no user content.
 - Ads: none.
 - Target audience: adults (18+), not directed at children.
