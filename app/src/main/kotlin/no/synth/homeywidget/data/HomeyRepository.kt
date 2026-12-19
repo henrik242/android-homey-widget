@@ -63,6 +63,8 @@ class HomeyRepository(
     /** Finds the current IP of the Homey with this mDNS id, or null. */
     private val locate: suspend (homeyId: String) -> String? = { null },
     private val demo: Lazy<DemoHomey> = lazy { DemoHomey() },
+    /** True when the local address cannot work now, so the cloud relay is tried first. */
+    private val preferCloud: () -> Boolean = { false },
 ) {
     private val _snapshot = MutableStateFlow(HomeySnapshot())
     val snapshot: StateFlow<HomeySnapshot> = _snapshot
@@ -88,7 +90,8 @@ class HomeyRepository(
             ?: throw HomeyException("Cannot decrypt the API key", kind = HomeyError.Kind.KEY_UNREADABLE)
         // Away from home, the cloud relay reaches the same Homey with the same key.
         val cloud = connection.homeyId?.let(HomeyClient::cloudUrl)
-        return HomeyClient(connection.baseUrl, key, engineFactory(), cloud, clock).also { cached = connection to it }
+        return HomeyClient(connection.baseUrl, key, engineFactory(), cloud, clock, preferCloud)
+            .also { cached = connection to it }
     }
 
     /** The saved API key, or null if it cannot be decrypted (for example after a Keystore reset). */

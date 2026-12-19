@@ -19,6 +19,7 @@ class HomeyClientFallbackTest {
     private var now = 0L
     private var home = true
     private var timeOutAtHome = false
+    private var mobileData = false
     private val hosts = mutableListOf<String>()
 
     private val engine = MockEngine { req ->
@@ -33,7 +34,8 @@ class HomeyClientFallbackTest {
         }
     }
 
-    private val client = HomeyClient("192.168.1.10", "key", engine, HomeyClient.cloudUrl("abc123")) { now }
+    private val client =
+        HomeyClient("192.168.1.10", "key", engine, HomeyClient.cloudUrl("abc123"), { now }, { mobileData })
 
     @Test
     fun usesTheHomeAddressWhenItAnswers() = runTest {
@@ -64,6 +66,17 @@ class HomeyClientFallbackTest {
         client.devices()
         assertEquals(listOf("192.168.1.10"), hosts)
         assertFalse(client.onFallback)
+    }
+
+    @Test
+    fun onMobileDataTheCloudGoesFirstUntilWifiIsBack() = runTest {
+        mobileData = true
+        client.devices()
+        assertEquals(listOf("abc123.connect.athom.com"), hosts)
+        hosts.clear()
+        mobileData = false
+        client.devices()
+        assertEquals(listOf("192.168.1.10"), hosts)
     }
 
     @Test

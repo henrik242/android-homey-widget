@@ -34,6 +34,8 @@ class HomeyClient(
     engine: HttpClientEngine = OkHttp.create(),
     fallbackUrl: String? = null,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** True when [baseUrl] cannot work now, for example on mobile data, so [fallbackUrl] goes first. */
+    private val preferFallback: () -> Boolean = { false },
 ) : AutoCloseable {
 
     private val roots = listOfNotNull(normalizeBaseUrl(baseUrl), fallbackUrl?.let(::normalizeBaseUrl))
@@ -55,22 +57,24 @@ class HomeyClient(
     }
 
     /**
-     * Runs [request] against the API root of each address in turn, the one that answered last first.
-     * Moves on only if the request never reached Homey, so that nothing is sent twice.
+     * Runs [request] against the API root of each address in turn. Moves on only if the request never
+     * reached Homey, so that nothing is sent twice. After the main address failed, the fallback goes
+     * first for [FALLBACK_MS].
      */
     private suspend fun <T> call(request: suspend (api: String) -> T): T {
-        val order = if (clock() < fallbackUntil) roots.reversed() else roots
+        val order = if (clock() < fallbackUntil || preferFallback()) roots.reversed() else roots
         var last: Exception? = null
         for (root in order) {
             try {
                 return request("$root/api/").also {
                     onFallback = root != roots.first()
-                    fallbackUntil = if (onFallback) clock() + FALLBACK_MS else 0
+                    if (!onFallback) fallbackUntil = 0
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (!e.neverConnected) throw e
+                if (root == roots.first()) fallbackUntil = clock() + FALLBACK_MS
                 last = e
             }
         }

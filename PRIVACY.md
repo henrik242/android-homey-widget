@@ -44,7 +44,9 @@ to show it in the widget.
 ## Permissions
 
 - **Internet** and **local network access**, to reach your Homey locally and through the cloud
-  relay. The app does not request
+  relay.
+- **Network state**, to see if the phone is on wifi. On mobile data the app goes straight to the
+  cloud relay. The app does not request
   location, contacts, camera, microphone or storage access.
 
 ## Children

@@ -19,6 +19,7 @@ import no.synth.homeywidget.data.HomeyDiscovery
 import no.synth.homeywidget.data.HomeyRepository
 import no.synth.homeywidget.data.KeystoreSecretCipher
 import no.synth.homeywidget.data.hasLocalNetworkAccess
+import no.synth.homeywidget.data.mayReachLocalNetwork
 import no.synth.homeywidget.widget.HomeyPanelWidget
 import no.synth.homeywidget.widget.HomeyWidgetReceiver
 import timber.log.Timber
@@ -29,7 +30,8 @@ class HomeyWidgetApplication : Application() {
     val homey by lazy {
         HomeyRepository(
             configStore, KeystoreSecretCipher(), appScope,
-            locate = { id -> if (hasLocalNetworkAccess()) discovery.locate(id) else null },
+            locate = { id -> if (hasLocalNetworkAccess() && mayReachLocalNetwork()) discovery.locate(id) else null },
+            preferCloud = { !mayReachLocalNetwork() || !hasLocalNetworkAccess() },
             demo = lazy { DemoHomey(DemoNames.from(this)) },
         )
     }
