@@ -52,6 +52,15 @@ Local release builds read the `SIGNING_*` values from the environment or `local.
 - Data safety: away from home, the API key and device commands go over https to Athom's cloud
   relay, which forwards them to the user's own Homey. Review the "collected" and "shared" answers
   for this.
+- App access: "All or some functionality is restricted". Add one instruction named `Demo mode`,
+  with no username or password, and this text:
+
+  > The app has no accounts and no sign-in. It controls a Homey Pro smart home hub on the user's
+  > network with an API key that the user creates on their own Homey. To test without a Homey, tap
+  > "Try without a Homey" on the first screen. This starts a demo with made-up devices and a
+  > ready-made panel. All features work in the demo: edit panels and buttons, add the widget to the
+  > home screen, and tap its buttons. Nothing is sent over the network in demo mode.
+
 - Content rating: utility, with no user content.
 - Ads: none.
 - Target audience: adults (18+), not directed at children.
