@@ -141,6 +141,9 @@ private val TileGap = 6.dp
 /** The height of every tile: a button, a slider and a down and up pair. */
 private val TileHeight = 72.dp
 
+/** The corner of a tile. Controls inside a card use this less the card's 6dp padding, so the curves match. */
+private val TileCorner = 24.dp
+
 /** The least height for a two-line label under the icon. */
 private val TwoLineTileHeight = 64.dp
 
@@ -187,7 +190,7 @@ private fun WidgetContent(widgetId: Int, config: AppConfig, snapshot: HomeySnaps
 private fun Message(text: String, onClick: Action) {
     Text(
         text = text,
-        modifier = GlanceModifier.fillMaxWidth().background(GlanceTheme.colors.widgetBackground).cornerRadius(16.dp)
+        modifier = GlanceModifier.fillMaxWidth().background(GlanceTheme.colors.widgetBackground).cornerRadius(TileCorner)
             .padding(12.dp).clickable(onClick),
         style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, textAlign = TextAlign.Center),
     )
@@ -280,7 +283,7 @@ private fun TileButton(tile: Tile, snapshot: HomeySnapshot, height: Dp) {
 
     Box(modifier = GlanceModifier.fillMaxWidth().height(height)) {
         Column(
-            modifier = GlanceModifier.fillMaxSize().background(colors.background).cornerRadius(16.dp).padding(4.dp)
+            modifier = GlanceModifier.fillMaxSize().background(colors.background).cornerRadius(TileCorner).padding(4.dp)
                 .clickable(actionRunCallback<RunTileCallback>(actionParametersOf(TileIdKey to tile.id)))
                 .semantics { contentDescription = description },
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -321,7 +324,7 @@ private fun WideTile(
     Box(modifier = GlanceModifier.fillMaxWidth()) {
         Column(
             modifier = GlanceModifier.fillMaxWidth().height(height).background(GlanceTheme.colors.secondaryContainer)
-                .cornerRadius(16.dp).padding(6.dp),
+                .cornerRadius(TileCorner).padding(6.dp),
         ) {
             val label = GlanceModifier.fillMaxWidth().padding(horizontal = 2.dp)
             Text(
@@ -366,7 +369,7 @@ private fun SliderRow(tile: Tile, action: TileAction.Slider, snapshot: HomeySnap
                         .semantics { contentDescription = description },
                 ) {
                     Spacer(
-                        GlanceModifier.fillMaxSize().cornerRadius(6.dp).background(
+                        GlanceModifier.fillMaxSize().cornerRadius(8.dp).background(
                             if (i <= filled) GlanceTheme.colors.primary else GlanceTheme.colors.outline
                         )
                     )
@@ -403,7 +406,7 @@ private fun RowScope.RockerHalf(tile: Tile, side: RockerSide, @DrawableRes icon:
     Box(
         // Same colours as filled slider segments and active tiles.
         modifier = GlanceModifier.defaultWeight().fillMaxHeight().background(GlanceTheme.colors.primary)
-            .cornerRadius(12.dp)
+            .cornerRadius(TileCorner - 6.dp)
             .clickable(actionRunCallback<RunTileCallback>(actionParametersOf(TileIdKey to tile.id, SideKey to side.name))),
         contentAlignment = Alignment.Center,
     ) {
