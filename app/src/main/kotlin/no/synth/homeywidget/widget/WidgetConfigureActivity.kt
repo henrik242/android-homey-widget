@@ -17,6 +17,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -30,7 +31,10 @@ import no.synth.homeywidget.ui.AppBar
 import no.synth.homeywidget.ui.AppTheme
 import no.synth.homeywidget.ui.AppViewModel
 
-/** Shown when a widget is placed or reconfigured: picks the panel it shows. */
+/**
+ * Shown when a widget is placed or reconfigured. A new widget picks the panel it shows. The
+ * settings of a widget that shows a panel go straight to that panel's editor.
+ */
 class WidgetConfigureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,7 +51,15 @@ class WidgetConfigureActivity : ComponentActivity() {
             AppTheme {
                 val vm = viewModel { AppViewModel(app) }
                 val config = vm.config.collectAsStateWithLifecycle().value ?: return@AppTheme
-                val selected = config.widgetPanels[widgetId]
+                val selected = config.widgetPanels[widgetId]?.takeIf { config.panel(it) != null }
+                if (selected != null) {
+                    LaunchedEffect(Unit) {
+                        startActivity(MainActivity.editPanelIntent(this@WidgetConfigureActivity, selected))
+                        setResult(RESULT_OK, result)
+                        finish()
+                    }
+                    return@AppTheme
+                }
                 Scaffold(topBar = { AppBar(stringResource(R.string.choose_panel)) }) { padding ->
                     Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (config.connection == null || config.panels.isEmpty()) {
