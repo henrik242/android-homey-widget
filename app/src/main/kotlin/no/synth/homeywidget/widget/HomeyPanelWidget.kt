@@ -43,6 +43,7 @@ import androidx.glance.layout.ColumnScope
 import androidx.glance.layout.Row
 import androidx.glance.layout.RowScope
 import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
@@ -128,6 +129,9 @@ private val TileWidth = 72.dp
 /** Space between tiles and rows. There is none at the outer edge, so tiles use the full width. */
 private val TileGap = 6.dp
 
+/** The height of every tile: a button, a slider and a down and up pair. */
+private val TileHeight = 72.dp
+
 /** The widget has no background of its own: the tiles sit on the wallpaper. */
 @Composable
 private fun WidgetFrame(content: @Composable () -> Unit) {
@@ -183,8 +187,8 @@ private fun PanelGrid(panel: Panel, snapshot: HomeySnapshot) {
     val inner = size.width
     val columns = (inner / TileWidth).toInt().coerceAtLeast(1)
     val cell = (inner - TileGap * (columns - 1)) / columns
-    // Large text needs taller tiles.
-    val tileHeight = 66.dp * context.resources.configuration.fontScale.coerceAtLeast(1f)
+    // One height for all tiles, so that a row lines up. Large text needs taller tiles.
+    val tileHeight = TileHeight * context.resources.configuration.fontScale.coerceAtLeast(1f)
     val rows = layoutRows(panel.tiles, columns)
     // A small gap on top keeps the top row clear of the corners the launcher clips.
     Column(modifier = GlanceModifier.fillMaxSize().padding(top = TileGap)) {
@@ -197,8 +201,8 @@ private fun PanelGrid(panel: Panel, snapshot: HomeySnapshot) {
                         if (index > 0) Spacer(GlanceModifier.width(TileGap))
                         Box(GlanceModifier.width(cell * span + TileGap * (span - 1))) {
                             when (val action = tile.action) {
-                                is TileAction.Slider -> SliderRow(tile, action, snapshot, sliderSegments(span, columns))
-                                is TileAction.Rocker -> RockerRow(tile, action, snapshot)
+                                is TileAction.Slider -> SliderRow(tile, action, snapshot, sliderSegments(span, columns), tileHeight)
+                                is TileAction.Rocker -> RockerRow(tile, action, snapshot, tileHeight)
                                 else -> TileButton(tile, snapshot, tileHeight)
                             }
                         }
@@ -293,14 +297,15 @@ private fun WideTile(
     snapshot: HomeySnapshot,
     value: String?,
     onLabel: Action?,
+    height: Dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val failed = snapshot.failed(tile)
     val busy = tile.id in snapshot.busyTiles
     Box(modifier = GlanceModifier.fillMaxWidth()) {
         Column(
-            modifier = GlanceModifier.fillMaxWidth().background(GlanceTheme.colors.secondaryContainer).cornerRadius(16.dp)
-                .padding(6.dp),
+            modifier = GlanceModifier.fillMaxWidth().height(height).background(GlanceTheme.colors.secondaryContainer)
+                .cornerRadius(16.dp).padding(6.dp),
         ) {
             val label = GlanceModifier.fillMaxWidth().padding(horizontal = 2.dp)
             Text(
@@ -319,7 +324,7 @@ private fun WideTile(
 
 /** Label with level on top (tap toggles power), a bar of [segments] tappable steps from 0 to 100% below. */
 @Composable
-private fun SliderRow(tile: Tile, action: TileAction.Slider, snapshot: HomeySnapshot, segments: Int) {
+private fun SliderRow(tile: Tile, action: TileAction.Slider, snapshot: HomeySnapshot, segments: Int, height: Dp) {
     val context = LocalContext.current
     val device = snapshot.devices[action.deviceId]
     val state = device?.capabilitiesObj?.get(action.capabilityId)
@@ -330,15 +335,15 @@ private fun SliderRow(tile: Tile, action: TileAction.Slider, snapshot: HomeySnap
         on == false -> context.getString(R.string.tile_state_off)
         else -> formatValue(state)
     }
-    WideTile(tile, snapshot, value, actionRunCallback<RunTileCallback>(actionParametersOf(TileIdKey to tile.id))) {
+    WideTile(tile, snapshot, value, actionRunCallback<RunTileCallback>(actionParametersOf(TileIdKey to tile.id)), height) {
         Spacer(GlanceModifier.height(2.dp))
-        Row(modifier = GlanceModifier.fillMaxWidth()) {
+        Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
             for (i in 1..segments) {
                 val level = segmentLevel(i, segments)
                 val description = context.getString(R.string.segment_description, tile.label, (level * 100).toInt())
-                // The full 40dp cell takes the tap; the visible bar is inset.
+                // The full cell takes the tap; the visible bar is inset.
                 Box(
-                    modifier = GlanceModifier.defaultWeight().height(40.dp).padding(horizontal = 1.dp, vertical = 4.dp)
+                    modifier = GlanceModifier.defaultWeight().fillMaxHeight().padding(horizontal = 1.dp, vertical = 4.dp)
                         .clickable(
                             actionRunCallback<SetLevelCallback>(actionParametersOf(TileIdKey to tile.id, LevelKey to level))
                         )
@@ -357,13 +362,13 @@ private fun SliderRow(tile: Tile, action: TileAction.Slider, snapshot: HomeySnap
 
 /** Label (with the value for a step) on top, like a slider, and a down half and an up half below. */
 @Composable
-private fun RockerRow(tile: Tile, action: TileAction.Rocker, snapshot: HomeySnapshot) {
+private fun RockerRow(tile: Tile, action: TileAction.Rocker, snapshot: HomeySnapshot, height: Dp) {
     val context = LocalContext.current
     val value = snapshot.state(tile)?.takeIf { action.up is TileAction.Step }?.let(::formatValue)
     val volume = action.up.deviceCapability?.second?.let(::isVolume) == true
-    WideTile(tile, snapshot, value, onLabel = null) {
+    WideTile(tile, snapshot, value, onLabel = null, height) {
         Spacer(GlanceModifier.height(4.dp))
-        Row(modifier = GlanceModifier.fillMaxWidth()) {
+        Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
             RockerHalf(
                 tile, RockerSide.DOWN, if (volume) R.drawable.ic_volume_down else R.drawable.ic_minus,
                 context.getString(R.string.rocker_down, tile.label),
@@ -381,7 +386,7 @@ private fun RockerRow(tile: Tile, action: TileAction.Rocker, snapshot: HomeySnap
 private fun RowScope.RockerHalf(tile: Tile, side: RockerSide, @DrawableRes icon: Int, description: String) {
     Box(
         // Same colours as filled slider segments and active tiles.
-        modifier = GlanceModifier.defaultWeight().height(44.dp).background(GlanceTheme.colors.primary)
+        modifier = GlanceModifier.defaultWeight().fillMaxHeight().background(GlanceTheme.colors.primary)
             .cornerRadius(12.dp)
             .clickable(actionRunCallback<RunTileCallback>(actionParametersOf(TileIdKey to tile.id, SideKey to side.name))),
         contentAlignment = Alignment.Center,
