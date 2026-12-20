@@ -224,4 +224,13 @@
     <string name="connect">Koble til</string>
     <string name="connection_unchanged">Den nåværende tilkoblingen er uendret.</string>
     <string name="about">Om appen</string>
+    <string name="widget_one_button">1 knapp</string>
+    <string name="widget_two_buttons">2 knapper</string>
+    <string name="widget_three_buttons">3 knapper</string>
+    <string name="small_widget_description">Dine egne knapper på én rad</string>
+    <string name="small_widget_empty">Trykk for å legge til knapper</string>
+    <plurals name="small_widget_name">
+        <item quantity="one">Widget med %d knapp</item>
+        <item quantity="other">Widget med %d knapper</item>
+    </plurals>
 </resources>

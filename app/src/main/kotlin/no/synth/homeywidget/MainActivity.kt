@@ -31,6 +31,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import no.synth.homeywidget.data.LOCAL_NETWORK_PERMISSION
 import no.synth.homeywidget.data.hasLocalNetworkAccess
+import no.synth.homeywidget.model.sharedPanels
 import no.synth.homeywidget.ui.AppTheme
 import no.synth.homeywidget.ui.ConnectionTest
 import no.synth.homeywidget.ui.AppViewModel
@@ -192,7 +193,7 @@ private fun App(vm: AppViewModel, openPanel: MutableStateFlow<String?>) {
             onEditConnection = { go(Screen.Connection) },
             onAllowLocalNetwork = { withLocalNetwork {} },
             // With one panel there is nothing to choose.
-            onPinWidget = { vm.pinWidget(config.panels.singleOrNull()?.id) },
+            onPinWidget = { vm.pinWidget(config.sharedPanels.singleOrNull()?.id) },
             snackbarHost = snackbar,
         )
         Screen.Connection -> SettingsScreen(

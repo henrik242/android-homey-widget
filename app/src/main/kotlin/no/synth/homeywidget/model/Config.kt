@@ -30,6 +30,11 @@ data class Panel(
     val id: String,
     val name: String,
     val tiles: List<Tile> = emptyList(),
+    /**
+     * Set for the buttons of one small fixed-size widget: it has room for this many. Such a panel
+     * is not in the panel list, and goes when its widget goes.
+     */
+    val slots: Int? = null,
 )
 
 @Serializable

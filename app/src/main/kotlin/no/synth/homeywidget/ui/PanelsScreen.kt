@@ -35,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import no.synth.homeywidget.R
 import no.synth.homeywidget.model.AppConfig
+import no.synth.homeywidget.model.sharedPanels
 
 /** What the local network permission allows now, and how to get it. */
 enum class LocalNetworkAccess { GRANTED, ASK, OPEN_SETTINGS }
@@ -61,7 +62,7 @@ fun PanelsScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHost) },
         floatingActionButton = {
-            if (config.panels.isNotEmpty()) {
+            if (config.sharedPanels.isNotEmpty()) {
                 ExtendedFloatingActionButton(
                     onClick = { adding = true },
                     icon = { Icon(painterResource(R.drawable.ic_plus), null) },
@@ -97,7 +98,7 @@ fun PanelsScreen(
                     )
                 }
             }
-            if (config.panels.isEmpty()) {
+            if (config.sharedPanels.isEmpty()) {
                 item {
                     Text(stringResource(R.string.panels_empty), style = MaterialTheme.typography.bodyLarge)
                 }
@@ -122,7 +123,7 @@ fun PanelsScreen(
                     )
                 }
             }
-            items(config.panels, key = { it.id }) { panel ->
+            items(config.sharedPanels, key = { it.id }) { panel ->
                 val widgets = config.widgetPanels.values.count { it == panel.id }
                 Card(Modifier.fillMaxWidth().clickable { onOpenPanel(panel.id) }) {
                     ListItem(

@@ -18,6 +18,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -27,13 +29,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import no.synth.homeywidget.MainActivity
 import no.synth.homeywidget.R
 import no.synth.homeywidget.app
+import no.synth.homeywidget.model.sharedPanels
 import no.synth.homeywidget.ui.AppBar
 import no.synth.homeywidget.ui.AppTheme
 import no.synth.homeywidget.ui.AppViewModel
 
 /**
- * Shown when a widget is placed or reconfigured. A new widget picks the panel it shows. The
- * settings of a widget that shows a panel go straight to that panel's editor.
+ * Shown when a widget is placed or reconfigured. A new widget picks the panel it shows, and a new
+ * small widget gets its own buttons. The settings of a widget that shows a panel go straight to
+ * that panel's editor.
  */
 class WidgetConfigureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,30 +50,43 @@ class WidgetConfigureActivity : ComponentActivity() {
             finish()
             return
         }
+        val slots = HomeyWidgetReceiver.slotsOf(this, widgetId)
         enableEdgeToEdge()
         setContent {
             AppTheme {
                 val vm = viewModel { AppViewModel(app) }
                 val config = vm.config.collectAsStateWithLifecycle().value ?: return@AppTheme
                 val selected = config.widgetPanels[widgetId]?.takeIf { config.panel(it) != null }
-                if (selected != null) {
-                    LaunchedEffect(Unit) {
-                        startActivity(MainActivity.editPanelIntent(this@WidgetConfigureActivity, selected))
-                        setResult(RESULT_OK, result)
-                        finish()
+                fun openEditor(panelId: String) {
+                    if (isFinishing) return
+                    setResult(RESULT_OK, result)
+                    finish()
+                    // Some launchers get the result only when they are in front again, and drop the
+                    // widget if another screen comes first. So open the editor a little later.
+                    val app = this@WidgetConfigureActivity.app
+                    app.appScope.launch {
+                        delay(EDITOR_DELAY_MS)
+                        app.startActivity(MainActivity.editPanelIntent(app, panelId))
                     }
+                }
+                if (selected == null && slots != null && config.connection != null) {
+                    LaunchedEffect(Unit) { vm.setUpSmallWidget(widgetId, slots, ::openEditor) }
+                    return@AppTheme
+                }
+                if (selected != null) {
+                    LaunchedEffect(Unit) { openEditor(selected) }
                     return@AppTheme
                 }
                 Scaffold(topBar = { AppBar(stringResource(R.string.choose_panel)) }) { padding ->
                     Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (config.connection == null || config.panels.isEmpty()) {
+                        if (config.connection == null || config.sharedPanels.isEmpty()) {
                             Text(
                                 stringResource(if (config.connection == null) R.string.connect_first else R.string.make_panel_first),
                                 style = MaterialTheme.typography.bodyLarge,
                             )
                         }
                         LazyColumn(Modifier.weight(1f, fill = false)) {
-                            items(config.panels, key = { it.id }) { panel ->
+                            items(config.sharedPanels, key = { it.id }) { panel ->
                                 ListItem(
                                     modifier = Modifier.clickable {
                                         vm.assignWidget(widgetId, panel.id) {
@@ -95,3 +112,5 @@ class WidgetConfigureActivity : ComponentActivity() {
         }
     }
 }
+
+private const val EDITOR_DELAY_MS = 600L

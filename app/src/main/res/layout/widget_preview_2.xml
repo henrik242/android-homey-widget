@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget picker preview before Android 15, and when the launcher has no generated one. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="64dp"
+    android:orientation="horizontal">
+
+    <LinearLayout style="@style/WidgetPreviewTile.On">
+        <ImageView
+            style="@style/WidgetPreviewIcon.On"
+            android:src="@drawable/ic_light" />
+        <TextView
+            style="@style/WidgetPreviewLabel.On"
+            android:text="@string/preview_light" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetPreviewTile.On">
+        <ImageView
+            style="@style/WidgetPreviewIcon.On"
+            android:src="@drawable/ic_lock" />
+        <TextView
+            style="@style/WidgetPreviewLabel.On"
+            android:text="@string/preview_door" />
+    </LinearLayout>
+</LinearLayout>

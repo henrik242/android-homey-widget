@@ -77,13 +77,20 @@ import no.synth.homeywidget.model.TileAction
 import no.synth.homeywidget.model.deviceCapability
 import no.synth.homeywidget.model.drawable
 
-class HomeyPanelWidget : GlanceAppWidget() {
+/**
+ * The widget. What it shows comes from the saved config; [slots] only picks the picker preview of a
+ * small fixed-size widget.
+ */
+class HomeyPanelWidget(private val slots: Int? = null) : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     // Without sizes the picker preview is laid out at a sliver of the widget's width. The launcher
     // picks the size that fits its preview box best.
     override val previewSizeMode = SizeMode.Responsive(
-        setOf(DpSize(160.dp, 160.dp), DpSize(240.dp, 170.dp), DpSize(320.dp, 200.dp)),
+        if (slots == null) setOf(DpSize(160.dp, 160.dp), DpSize(240.dp, 170.dp), DpSize(320.dp, 200.dp))
+        // A row of one cell, about as tall as a cell is wide. Small sizes too, so that one always fits
+        // the launcher's preview box: Samsung's is under 60dp per cell.
+        else setOf(48.dp, 56.dp, 64.dp, 80.dp, 96.dp).map { DpSize(it * slots + TileGap * (slots - 1), it) }.toSet(),
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -109,7 +116,9 @@ class HomeyPanelWidget : GlanceAppWidget() {
         provideContent {
             GlanceTheme {
                 WidgetFrame {
-                    PanelGrid(PreviewSamples.panel(context), PreviewSamples.snapshot(context))
+                    val sample = PreviewSamples.panel(context)
+                    val panel = slots?.let { n -> sample.copy(tiles = sample.tiles.filterNot { it.isWide }.take(n), slots = n) }
+                    PanelGrid(panel ?: sample, PreviewSamples.snapshot(context))
                 }
             }
         }
@@ -131,6 +140,9 @@ private val TileGap = 6.dp
 
 /** The height of every tile: a button, a slider and a down and up pair. */
 private val TileHeight = 72.dp
+
+/** The least height for a two-line label under the icon. */
+private val TwoLineTileHeight = 64.dp
 
 /** The widget has no background of its own: the tiles sit on the wallpaper. */
 @Composable
@@ -161,7 +173,8 @@ private fun WidgetContent(widgetId: Int, config: AppConfig, snapshot: HomeySnaps
                 ),
             )
             panel.tiles.isEmpty() -> Message(
-                context.getString(R.string.widget_empty_panel, panel.name),
+                if (panel.slots != null) context.getString(R.string.small_widget_empty)
+                else context.getString(R.string.widget_empty_panel, panel.name),
                 actionStartActivity(MainActivity.editPanelIntent(context, panel.id)),
             )
             else -> PanelGrid(panel, snapshot)
@@ -185,13 +198,15 @@ private fun PanelGrid(panel: Panel, snapshot: HomeySnapshot) {
     val context = LocalContext.current
     val size = LocalSize.current
     val inner = size.width
-    val columns = (inner / TileWidth).toInt().coerceAtLeast(1)
+    // A small widget is one row of its buttons, as tall as the widget.
+    val small = panel.slots != null
+    val columns = panel.slots ?: (inner / TileWidth).toInt().coerceAtLeast(1)
     val cell = (inner - TileGap * (columns - 1)) / columns
     // One height for all tiles, so that a row lines up. Large text needs taller tiles.
-    val tileHeight = TileHeight * context.resources.configuration.fontScale.coerceAtLeast(1f)
-    val rows = layoutRows(panel.tiles, columns)
+    val tileHeight = if (small) size.height else TileHeight * context.resources.configuration.fontScale.coerceAtLeast(1f)
+    val rows = layoutRows(panel.tiles, columns).let { if (small) it.take(1) else it }
     // A small gap on top keeps the top row clear of the corners the launcher clips.
-    Column(modifier = GlanceModifier.fillMaxSize().padding(top = TileGap)) {
+    Column(modifier = GlanceModifier.fillMaxSize().padding(top = if (small) 0.dp else TileGap)) {
         LazyColumn(modifier = GlanceModifier.defaultWeight()) {
             items(rows, itemId = ::rowId) { row ->
                 // Glance has only equal weights, so tiles get explicit widths in grid cells.
@@ -281,7 +296,8 @@ private fun TileButton(tile: Tile, snapshot: HomeySnapshot, height: Dp) {
             Text(
                 // Busy keeps the label, so that it is clear which tile is waiting.
                 text = listOfNotNull(value ?: tile.label, BUSY.takeIf { busy }).joinToString(" "),
-                maxLines = 2,
+                // A short tile has room for the icon and one line only; a second would be cut in half.
+                maxLines = if (height < TwoLineTileHeight) 1 else 2,
                 style = TextStyle(color = if (failed) Hidden else colors.content, fontSize = 11.sp, textAlign = TextAlign.Center),
             )
         }

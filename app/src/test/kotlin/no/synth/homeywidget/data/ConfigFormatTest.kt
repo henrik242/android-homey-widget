@@ -28,9 +28,15 @@ class ConfigFormatTest {
                 "down": {"type": "set", "deviceId": "tv", "capabilityId": "volume_down", "value": true, "repeat": 1},
                 "up": {"type": "set", "deviceId": "tv", "capabilityId": "volume_up", "value": true, "repeat": 1}}, "span": null},
               {"id": "t6", "label": "Movie", "icon": "FLOW", "action": {"type": "flow", "flowId": "f1", "advanced": true}, "span": null}
-            ]
+            ],
+            "slots": null
+          }, {
+            "id": "s1",
+            "name": "Widget with 2 buttons",
+            "tiles": [],
+            "slots": 2
           }],
-          "widgetPanels": {"42": "p1"}
+          "widgetPanels": {"42": "p1", "43": "s1"}
         }
     """.trimIndent()
 
@@ -54,8 +60,9 @@ class ConfigFormatTest {
                     Tile("t6", "Movie", TileIcon.FLOW, TileAction.Flow("f1", advanced = true)),
                 ),
             ),
+            Panel("s1", "Widget with 2 buttons", slots = 2),
         ),
-        widgetPanels = mapOf(42 to "p1"),
+        widgetPanels = mapOf(42 to "p1", 43 to "s1"),
     )
 
     @Test

@@ -44,8 +44,23 @@ fun Panel.withTileOrder(ids: List<String>): Panel {
     return copy(tiles = ordered + tiles.filterNot { it.id in ids })
 }
 
+/** The panels a user makes and any widget can show; not the buttons of a small widget. */
+val AppConfig.sharedPanels: List<Panel> get() = panels.filter { it.slots == null }
+
 /** Keeps only the assignments of widgets that still exist. */
-fun AppConfig.keepWidgets(live: Set<Int>): AppConfig {
-    val kept = widgetPanels.filterKeys { it in live }
-    return if (kept.size == widgetPanels.size) this else copy(widgetPanels = kept)
+fun AppConfig.keepWidgets(live: Set<Int>): AppConfig = withoutWidgets(widgetPanels.keys - live)
+
+/** Forgets removed widgets, and the buttons of small widgets that no widget shows now. */
+fun AppConfig.withoutWidgets(gone: Set<Int>): AppConfig {
+    val kept = widgetPanels - gone
+    val shown = kept.values.toSet()
+    val keptPanels = panels.filter { it.slots == null || it.id in shown }
+    return if (kept.size == widgetPanels.size && keptPanels.size == panels.size) this
+    else copy(panels = keptPanels, widgetPanels = kept)
+}
+
+/** Gives a small widget its own panel with room for [slots] buttons, unless it has one. */
+fun AppConfig.withSmallWidget(widgetId: Int, slots: Int, newId: String, name: String): AppConfig {
+    if (panel(widgetPanels[widgetId])?.slots != null) return this
+    return copy(panels = panels + Panel(newId, name, slots = slots), widgetPanels = widgetPanels + (widgetId to newId))
 }

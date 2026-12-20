@@ -1,23 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The widget picker preview before Android 15, which cannot use the generated one. -->
+<!-- The widget picker preview before Android 15, and when the launcher has no generated one. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="64dp"
     android:orientation="horizontal">
 
-    <TextView
-        style="@style/WidgetPreviewTile"
-        android:background="@drawable/widget_preview_tile_on"
-        android:text="@string/preview_light"
-        android:textColor="#FF00344F" />
+    <LinearLayout style="@style/WidgetPreviewTile.On">
+        <ImageView
+            style="@style/WidgetPreviewIcon.On"
+            android:src="@drawable/ic_light" />
+        <TextView
+            style="@style/WidgetPreviewLabel.On"
+            android:text="@string/preview_light" />
+    </LinearLayout>
 
-    <TextView
-        style="@style/WidgetPreviewTile"
-        android:background="@drawable/widget_preview_tile"
-        android:text="@string/preview_door" />
+    <LinearLayout style="@style/WidgetPreviewTile.On">
+        <ImageView
+            style="@style/WidgetPreviewIcon.On"
+            android:src="@drawable/ic_lock" />
+        <TextView
+            style="@style/WidgetPreviewLabel.On"
+            android:text="@string/preview_door" />
+    </LinearLayout>
 
-    <TextView
-        style="@style/WidgetPreviewTile"
-        android:background="@drawable/widget_preview_tile"
-        android:text="@string/preview_tv" />
+    <LinearLayout style="@style/WidgetPreviewTile">
+        <ImageView
+            style="@style/WidgetPreviewIcon"
+            android:src="@drawable/ic_tv" />
+        <TextView
+            style="@style/WidgetPreviewLabel"
+            android:text="@string/preview_tv" />
+    </LinearLayout>
 </LinearLayout>

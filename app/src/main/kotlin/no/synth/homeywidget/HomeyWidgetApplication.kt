@@ -59,17 +59,21 @@ class HomeyWidgetApplication : Application() {
     private fun publishWidgetPreview() {
         if (Build.VERSION.SDK_INT < 35) return
         val prefs = getSharedPreferences("widget", MODE_PRIVATE)
-        if (prefs.getLong(PREVIEW_VERSION, 0) == BuildConfig.VERSION_CODE.toLong()) return
+        // The version name has the commit, so a new build sends a new preview even with the same code.
+        if (prefs.getString(PREVIEW_VERSION, null) == BuildConfig.VERSION_NAME) return
         appScope.launch {
-            val result = runCatching { GlanceAppWidgetManager(this@HomeyWidgetApplication).setWidgetPreviews(HomeyWidgetReceiver::class) }
-            if (result.getOrNull() == GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS) {
-                prefs.edit { putLong(PREVIEW_VERSION, BuildConfig.VERSION_CODE.toLong()) }
+            val manager = GlanceAppWidgetManager(this@HomeyWidgetApplication)
+            val results = HomeyWidgetReceiver.all.map { (receiver, _) ->
+                runCatching { manager.setWidgetPreviews(receiver.kotlin) }.getOrNull()
+            }
+            if (results.all { it == GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS }) {
+                prefs.edit { putString(PREVIEW_VERSION, BuildConfig.VERSION_NAME) }
             }
         }
     }
 
     private companion object {
-        const val PREVIEW_VERSION = "previewVersion"
+        const val PREVIEW_VERSION = "previewVersionName"
     }
 }
 

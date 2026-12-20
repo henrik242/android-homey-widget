@@ -45,6 +45,39 @@
                 android:resource="@xml/homey_widget_info" />
         </receiver>
         <receiver
+            android:name=".widget.OneButtonWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_one_button">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/homey_widget_1_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.TwoButtonWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_two_buttons">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/homey_widget_2_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.ThreeButtonWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_three_buttons">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/homey_widget_3_info" />
+        </receiver>
+        <receiver
             android:name=".widget.PinnedWidgetReceiver"
             android:exported="false" />
     </application>

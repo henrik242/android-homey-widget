@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import no.synth.homeywidget.R
 import no.synth.homeywidget.model.Panel
 import no.synth.homeywidget.model.drawable
+import no.synth.homeywidget.widget.tileSpan
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -57,16 +58,22 @@ fun PanelScreen(
         snackbarHost = { SnackbarHost(snackbarHost) },
         topBar = {
             AppBar(panel.name, onBack) {
-                IconAction(R.drawable.ic_edit, stringResource(R.string.rename)) { renaming = true }
-                IconAction(R.drawable.ic_delete, stringResource(R.string.delete_panel), onDelete)
+                // A small widget's buttons go with the widget, so they have no name or delete of their own.
+                if (panel.slots == null) {
+                    IconAction(R.drawable.ic_edit, stringResource(R.string.rename)) { renaming = true }
+                    IconAction(R.drawable.ic_delete, stringResource(R.string.delete_panel), onDelete)
+                }
             }
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onAddTile,
-                icon = { Icon(painterResource(R.drawable.ic_plus), null) },
-                text = { Text(stringResource(R.string.add_button)) },
-            )
+            val full = panel.slots?.let { slots -> panel.tiles.sumOf { tileSpan(it, slots) } >= slots } == true
+            if (!full) {
+                ExtendedFloatingActionButton(
+                    onClick = onAddTile,
+                    icon = { Icon(painterResource(R.drawable.ic_plus), null) },
+                    text = { Text(stringResource(R.string.add_button)) },
+                )
+            }
         },
     ) { padding ->
         // The dragged order, shown at once and saved when the drag ends.

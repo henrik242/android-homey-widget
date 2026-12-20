@@ -243,4 +243,13 @@
     <string name="connect">Connect</string>
     <string name="connection_unchanged">Your current connection is unchanged.</string>
     <string name="about">About</string>
+    <string name="widget_one_button">1 button</string>
+    <string name="widget_two_buttons">2 buttons</string>
+    <string name="widget_three_buttons">3 buttons</string>
+    <string name="small_widget_description">Your own buttons in one row</string>
+    <string name="small_widget_empty">Tap to add buttons</string>
+    <plurals name="small_widget_name">
+        <item quantity="one">Widget with %d button</item>
+        <item quantity="other">Widget with %d buttons</item>
+    </plurals>
 </resources>

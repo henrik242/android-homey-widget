@@ -64,4 +64,16 @@ class ConfigEditsTest {
         assertEquals(mapOf(1 to "p"), config.keepWidgets(setOf(1)).widgetPanels)
         assertSame(config, config.keepWidgets(setOf(1, 2, 3, 4)))
     }
+
+    @Test
+    fun `a small widget gets its own panel once, and it goes with the widget`() {
+        val withSmall = config.withSmallWidget(9, 2, "s", "Small")
+        assertEquals("s", withSmall.widgetPanels[9])
+        assertEquals(2, withSmall.panel("s")?.slots)
+        assertEquals(listOf("p", "q"), withSmall.sharedPanels.map { it.id })
+        assertSame(withSmall, withSmall.withSmallWidget(9, 2, "other", "Small"))
+        val gone = withSmall.withoutWidgets(setOf(9))
+        assertEquals(listOf("p", "q"), gone.panels.map { it.id })
+        assertEquals(config.widgetPanels, gone.widgetPanels)
+    }
 }

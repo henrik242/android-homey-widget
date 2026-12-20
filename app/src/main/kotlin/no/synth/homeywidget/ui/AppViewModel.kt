@@ -31,6 +31,7 @@ import no.synth.homeywidget.model.Tile
 import no.synth.homeywidget.model.editPanel
 import no.synth.homeywidget.model.keepWidgets
 import no.synth.homeywidget.model.moveTile
+import no.synth.homeywidget.model.withSmallWidget
 import no.synth.homeywidget.model.withTileOrder
 import no.synth.homeywidget.model.withPanel
 import no.synth.homeywidget.model.withTile
@@ -220,6 +221,16 @@ class AppViewModel(private val app: HomeyWidgetApplication) : ViewModel() {
 
     fun reorderTiles(panelId: String, ids: List<String>) = edit({ c -> c.editPanel(panelId) { it.withTileOrder(ids) } })
 
+    /** Gives a small widget its own buttons, then [onOpen] gets the panel that holds them. */
+    fun setUpSmallWidget(widgetId: Int, slots: Int, onOpen: (String) -> Unit) {
+        val name = app.resources.getQuantityString(R.plurals.small_widget_name, slots, slots)
+        viewModelScope.launch {
+            app.configStore.update { it.withSmallWidget(widgetId, slots, UUID.randomUUID().toString(), name) }
+            HomeyPanelWidget().updateAll(app)
+            app.configStore.current().widgetPanels[widgetId]?.let(onOpen)
+        }
+    }
+
     fun assignWidget(widgetId: Int, panelId: String, onDone: () -> Unit) =
         edit({ it.copy(widgetPanels = it.widgetPanels + (widgetId to panelId)) }, onDone)
 
@@ -245,8 +256,7 @@ class AppViewModel(private val app: HomeyWidgetApplication) : ViewModel() {
     init {
         // A widget removed while the app was not running can leave its entry behind.
         viewModelScope.launch {
-            val live = AppWidgetManager.getInstance(app)
-                .getAppWidgetIds(ComponentName(app, HomeyWidgetReceiver::class.java)).toSet()
+            val live = HomeyWidgetReceiver.allWidgetIds(app)
             app.configStore.update { it.keepWidgets(live) }
         }
     }
